@@ -315,6 +315,19 @@ HART.registerAbility({ name:"wave", label:"Wave", key:"w", duration:1600, pauses
 HART.registerAbility({ name:"celebrate", label:"Celebrate", key:"c", duration:1800, pausesWalking:true,
   update(pose,p){ const w = Math.sin(p*Math.PI*6); pose.dy = -Math.abs(w)*14; pose.rot.armL = 155 + w*15; pose.rot.armR = -155 - w*15; pose.rot.head = w*8; } });
 
+HART.registerAbility({ name:"fly", label:"Fly", key:"f", duration:3200, pausesWalking:false,
+  update(pose,p,c){
+    // rise for the first 20%, hover, then float back down for the last 20%
+    const k = p < 0.2 ? p/0.2 : p > 0.8 ? (1-p)/0.2 : 1;
+    const e = k*k*(3-2*k);
+    const flap = Math.sin(p*Math.PI*14);
+    pose.dy -= Math.min(110, c.y)*e + Math.sin(p*Math.PI*8)*4*e;
+    pose.tilt = 16*e;
+    pose.rot.armL = (75 + flap*30)*e;
+    pose.rot.armR = -(75 + flap*30)*e;
+    pose.rot.legL = -12*e; pose.rot.legR = 12*e;
+  } });
+
 // ---------- Saving (this browser only) ----------
 const KEY = "hartCommonRoom.chars.v1";
 function loadSaved(){ try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch(e){ return []; } }
