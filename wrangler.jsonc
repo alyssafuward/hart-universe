@@ -1,0 +1,6 @@
+{
+  // Tells Cloudflare to serve the built site in dist/.
+  "name": "hart-universe",
+  "compatibility_date": "2026-12-17",
+  "assets": { "directory": "./dist" }
+}
