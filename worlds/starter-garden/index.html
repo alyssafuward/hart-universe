@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Starter Garden</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;font-family:system-ui,sans-serif;background:#cfe9c4;touch-action:none}
+  #world{position:relative;width:100%;height:100%;background:linear-gradient(#bfe0f7 0 30%,#a8d58a 30%)}
+  .flower{position:absolute;font-size:30px;transform:translate(-50%,-50%);transition:transform .2s}
+  .flower.found{transform:translate(-50%,-50%) scale(1.5)}
+  #hud{position:absolute;left:12px;top:10px;background:rgba(255,255,255,.85);border-radius:999px;padding:4px 12px;font-size:14px}
+  #me{position:absolute;width:64px;height:96px}
+  #me .rig{position:absolute;inset:0}
+  #me img{position:absolute}
+</style>
+</head>
+<body>
+<div id="world">
+  <div id="hud">Flowers found: <span id="count">0</span> / 5. Move with arrow keys, WASD, or tap.</div>
+  <div id="me"><div class="rig"></div></div>
+</div>
+
+<script>
+// ---- HART Universe world contract ----
+// The map sends the player's character like this:
+//   { type: "hart-character", character: { name, parts: { head, body, armL, armR, legL, legR } } }
+// Each part: { x, y, w, h, pivot: [px, py], src: "data:image/..." } in a 64 x 96 box.
+// If nothing arrives within one second, we use a simple placeholder so the world can be tested alone.
+
+const PARTS = ["head","body","armL","armR","legL","legR"];
+const ORDER = ["armL","legL","legR","body","armR","head"];
+const world = document.getElementById("world");
+const me = document.getElementById("me");
+const rig = me.querySelector(".rig");
+const imgs = {};
+let started = false;
+
+function svgUri(w,h,inner){ return "data:image/svg+xml;base64," + btoa('<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'">'+inner+'</svg>'); }
+function placeholder(){
+  const mk = (x,y,w,h,pivot,src) => ({x,y,w,h,pivot,src});
+  return { name:"Visitor", parts:{
+    head:mk(12,0,40,36,[20,34],svgUri(40,36,'<circle cx="20" cy="19" r="16" fill="#f4b9a0"/>')),
+    body:mk(18,32,28,32,[14,2],svgUri(28,32,'<rect width="28" height="32" rx="11" fill="#1f6fa8"/>')),
+    armL:mk(11,35,8,24,[4,2],svgUri(8,24,'<rect x="1" width="6" height="24" rx="3" fill="#1f6fa8"/>')),
+    armR:mk(45,35,8,24,[4,2],svgUri(8,24,'<rect x="1" width="6" height="24" rx="3" fill="#1f6fa8"/>')),
+    legL:mk(21,62,10,26,[5,2],svgUri(10,26,'<rect x="1" width="8" height="26" rx="4" fill="#444"/>')),
+    legR:mk(33,62,10,26,[5,2],svgUri(10,26,'<rect x="1" width="8" height="26" rx="4" fill="#444"/>'))
+  }};
+}
+function start(character){
+  if(started) return;
+  started = true;
+  ORDER.forEach(p => {
+    const q = character.parts[p], img = document.createElement("img");
+    img.src = q.src; img.alt = "";
+    img.style.cssText = "left:"+q.x+"px;top:"+q.y+"px;width:"+q.w+"px;height:"+q.h+"px;transform-origin:"+q.pivot[0]+"px "+q.pivot[1]+"px";
+    rig.appendChild(img); imgs[p] = img;
+  });
+}
+window.addEventListener("message", (e) => {
+  if(e.data && e.data.type === "hart-character" && e.data.character && e.data.character.parts) start(e.data.character);
+});
+setTimeout(() => start(placeholder()), 1000);
+
+// ---- The world itself ----
+const state = { x:100, y:200, tx:null, ty:null, facing:1, phase:0, keys:{} };
+const flowers = [];
+const icons = ["🌷","🌻","🌼","🌸","🌺"];
+for(let i = 0; i < 5; i++){
+  const el = document.createElement("div");
+  el.className = "flower"; el.textContent = icons[i];
+  world.appendChild(el);
+  flowers.push({ el, fx:Math.random(), fy:Math.random(), found:false });
+}
+function placeFlowers(){
+  const W = world.clientWidth, H = world.clientHeight;
+  flowers.forEach(f => { f.x = 40 + f.fx*(W-80); f.y = H*0.38 + f.fy*(H*0.55); f.el.style.left = f.x+"px"; f.el.style.top = f.y+"px"; });
+}
+placeFlowers(); addEventListener("resize", placeFlowers);
+
+addEventListener("keydown", e => { state.keys[e.key.toLowerCase()] = true; });
+addEventListener("keyup", e => { state.keys[e.key.toLowerCase()] = false; });
+world.addEventListener("pointerdown", e => { const r = world.getBoundingClientRect(); state.tx = e.clientX - r.left - 32; state.ty = e.clientY - r.top - 90; });
+
+let last = performance.now();
+function tick(t){
+  const dt = Math.min(0.05, (t-last)/1000); last = t;
+  const W = world.clientWidth, H = world.clientHeight, speed = 150;
+  let dx = 0, dy = 0;
+  const k = state.keys;
+  if(k.arrowleft || k.a) dx -= 1; if(k.arrowright || k.d) dx += 1;
+  if(k.arrowup || k.w) dy -= 1; if(k.arrowdown || k.s) dy += 1;
+  if(dx || dy){ state.tx = null; }
+  else if(state.tx !== null){
+    const ax = state.tx - state.x, ay = state.ty - state.y, d = Math.hypot(ax, ay);
+    if(d < 4) state.tx = null; else { dx = ax/d; dy = ay/d; }
+  }
+  const moving = dx || dy;
+  if(moving){
+    const len = Math.hypot(dx, dy) || 1;
+    state.x += dx/len*speed*dt; state.y += dy/len*speed*dt;
+    if(dx) state.facing = dx < 0 ? -1 : 1;
+    state.phase += dt*10;
+  }
+  state.x = Math.max(0, Math.min(W-64, state.x));
+  state.y = Math.max(H*0.3-50, Math.min(H-96, state.y));
+  me.style.left = state.x+"px"; me.style.top = state.y+"px"; me.style.zIndex = 10 + Math.round(state.y);
+  rig.style.transform = "scaleX("+state.facing+")";
+  const s = moving ? Math.sin(state.phase) : 0;
+  const swing = { legL:s*24, legR:-s*24, armL:-s*20, armR:s*20 };
+  for(const p in imgs) imgs[p].style.transform = "rotate("+(swing[p] || 0)+"deg)";
+
+  let found = 0;
+  flowers.forEach(f => {
+    if(!f.found && Math.hypot(f.x-(state.x+32), f.y-(state.y+80)) < 40){ f.found = true; f.el.classList.add("found"); }
+    if(f.found) found++;
+  });
+  document.getElementById("count").textContent = found;
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>

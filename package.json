@@ -1,0 +1,12 @@
+{
+  "name": "hart-universe",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A universe for HART Builders to build together",
+  "scripts": {
+    "build": "node scripts/build.js",
+    "dev": "node scripts/dev.js",
+    "check": "node scripts/build.js --strict"
+  },
+  "engines": { "node": ">=18" }
+}

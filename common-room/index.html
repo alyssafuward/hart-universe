@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HART Common Room</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=DM+Serif+Display&display=swap" rel="stylesheet">
+<style>
+:root{--pale:#F2F8FD;--mid:#C8DEF0;--deep:#1F6FA8;--ink:#1A1A1A;--grey:#666;--rule:#D8ECF8;--white:#fff;color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0;font-family:"DM Sans",system-ui,sans-serif;color:var(--ink);background:var(--pale);line-height:1.5}
+h1,h2{font-family:"DM Serif Display",Georgia,serif;font-weight:400;margin:0}
+.wrap{max-width:960px;margin:0 auto;padding:0 20px}
+.eyebrow{font-size:11px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--deep)}
+.btn{font:600 14px "DM Sans",sans-serif;border:0;border-radius:999px;padding:9px 16px;background:var(--deep);color:#fff;cursor:pointer}
+.btn.ghost{background:rgba(255,255,255,.7);color:var(--deep);border:1.5px solid var(--deep)}
+.btn:disabled{opacity:.45;cursor:default}
+.card{background:var(--white);border:1px solid var(--rule);border-radius:18px;padding:20px}
+pre{background:var(--pale);border:1px solid var(--rule);border-radius:12px;padding:14px;overflow:auto;font-size:12.5px;line-height:1.45;white-space:pre-wrap;word-break:break-word;margin:10px 0 0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{padding:28px 0 18px}
+header h1{font-size:clamp(32px,6vw,48px);line-height:1.1;margin:6px 0 8px}
+header p{margin:0;color:var(--grey);max-width:560px}
+.tag-proto{display:inline-block;margin-top:12px;font-size:12px;background:var(--mid);color:var(--ink);border-radius:999px;padding:3px 10px}
+.back{display:inline-block;margin-bottom:14px;text-decoration:none}
+</style>
+<header class="wrap">
+  <a class="btn ghost back" href="../">&larr; Back to the map</a>
+  <div class="eyebrow">HART Studio &middot; Year-end Open Lab</div>
+  <h1>The Common Room</h1>
+  <p>Bring a character from your year into the room. Then help teach the world new tricks.</p>
+  <span class="tag-proto">Characters you add here stay only in this browser until you add them to the repo</span>
+</header>
+
+<style>
+.room{position:relative;height:380px;border-radius:22px;overflow:hidden;background:#EAF4FC;border:1px solid var(--rule);user-select:none;-webkit-user-select:none;touch-action:manipulation}
+.room .wall{position:absolute;inset:0 0 42% 0;background:var(--pale)}
+.room .floor{position:absolute;left:0;right:0;bottom:0;height:42%;background:var(--mid)}
+.room .board{position:absolute;left:4%;top:9%;width:28%;max-width:220px;height:30%;background:#fff;border:2px solid var(--rule);border-radius:10px;padding:10px 12px;font-size:12px;color:var(--grey);overflow:hidden}
+.room .board b{display:block;font-family:"DM Serif Display",serif;font-weight:400;font-size:17px;color:var(--ink)}
+.room .window{position:absolute;right:6%;top:8%;width:24%;max-width:170px;height:32%;border-radius:12px;background:#BFE0F7;border:5px solid #fff;box-shadow:inset 0 -14px 0 #D7EDDC}
+.room .rug{position:absolute;left:30%;right:30%;bottom:9%;height:16%;border-radius:50%;background:rgba(255,255,255,.45)}
+.char{position:absolute;width:64px;height:96px;cursor:pointer}
+.char .shadow{position:absolute;left:14px;top:86px;width:36px;height:8px;border-radius:50%;background:rgba(31,111,168,.18)}
+.char .rig{position:absolute;inset:0;transform-origin:32px 60px}
+.char .rig img{position:absolute;pointer-events:none;-webkit-user-drag:none}
+.char .name{position:absolute;left:50%;top:-20px;transform:translateX(-50%);white-space:nowrap;font-size:11px;font-weight:600;background:#fff;border-radius:999px;padding:1px 8px;opacity:0;transition:opacity .2s}
+.char:hover .name,.char.sel .name{opacity:1}
+.char.sel .name{background:var(--deep);color:#fff}
+.char.sel .shadow{background:rgba(31,111,168,.45)}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0 4px}
+.bar .who{font-size:14px;color:var(--grey);margin-right:auto}
+.bar .who b{color:var(--ink)}
+.hint{font-size:12.5px;color:var(--grey);margin:4px 0 0}
+</style>
+<section class="wrap">
+  <div class="room" id="room" aria-label="The Common Room">
+    <div class="wall"></div><div class="floor"></div><div class="rug"></div>
+    <div class="board"><b>2026 in the room</b>Everyone who adds a character shows up here.</div>
+    <div class="window"></div>
+  </div>
+  <div class="bar" id="bar">
+    <div class="who" id="who">Tap a character to pick them.</div>
+  </div>
+  <p class="hint">With someone picked: tap the floor to send them there, or use the keys shown on each button.</p>
+</section>
+
+<style>
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px;margin:28px auto 0}
+.card h2{font-size:24px;margin:4px 0 6px}
+.card p{margin:0 0 10px;color:var(--grey);font-size:14px}
+label{display:block;font-size:13px;font-weight:600;margin:10px 0 4px}
+input[type=text],textarea{width:100%;font:14px "DM Sans",sans-serif;border:1.5px solid var(--rule);border-radius:10px;padding:9px 11px;background:var(--pale);color:var(--ink)}
+textarea{min-height:90px;font-family:ui-monospace,Menlo,monospace;font-size:12px}
+.file{display:inline-block;margin-top:4px}
+.file input{display:none}
+.msg{font-size:13px;margin-top:10px;min-height:1.2em}
+.msg.err{color:#B3261E}.msg.ok{color:var(--deep)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+</style>
+<section class="wrap grid">
+  <div class="card">
+    <div class="eyebrow">Quick way</div>
+    <h2>Just a picture</h2>
+    <p>Upload any image. It becomes your character's head on a simple body.</p>
+    <label for="picName">Character name</label>
+    <input type="text" id="picName" maxlength="40" placeholder="e.g. Sunny">
+    <label class="file btn" for="picFile">Choose a picture<input type="file" id="picFile" accept="image/*"></label>
+    <div class="msg" id="picMsg"></div>
+  </div>
+  <div class="card">
+    <div class="eyebrow">Full character</div>
+    <h2>Upload a character file</h2>
+    <p>Use the prompt below to make a <code>.json</code> character with moving parts, then add it here.</p>
+    <label class="file btn" for="jsonFile">Choose a .json file<input type="file" id="jsonFile" accept=".json,application/json"></label>
+    <label for="jsonPaste">&hellip;or paste it</label>
+    <textarea id="jsonPaste" placeholder='{ "name": "…", "parts": { … } }'></textarea>
+    <div class="row"><button class="btn ghost" id="pasteAdd">Add to the room</button></div>
+    <div class="msg" id="jsonMsg"></div>
+  </div>
+</section>
+
+<section class="wrap grid" style="margin-bottom:8px">
+  <div class="card">
+    <div class="eyebrow">Step 1 &middot; Make your character</div>
+    <h2>The character prompt</h2>
+    <p>Paste this into Claude along with your special image from the year.</p>
+    <div class="row"><button class="btn" data-copy="promptText">Copy prompt</button></div>
+    <pre id="promptText"></pre>
+  </div>
+  <div class="card">
+    <div class="eyebrow">Step 2 &middot; Teach the world a trick</div>
+    <h2>An ability is one small PR</h2>
+    <p>Each ability is one file in <code>abilities/</code>. It changes a character's pose over time. Here's a cartwheel someone could add:</p>
+    <div class="row"><button class="btn ghost" data-copy="abilityText">Copy example</button></div>
+    <pre id="abilityText"></pre>
+    <p style="margin-top:14px">Pose you can change: <code>dy</code> (up/down), <code>tilt</code> (whole body), and <code>rot.head / body / armL / armR / legL / legR</code> in degrees. <code>p</code> runs from 0 to 1.</p>
+  </div>
+  <div class="card">
+    <div class="eyebrow">Reference</div>
+    <h2>Character format</h2>
+    <p>Six parts in a 64 &times; 96 box. Each <code>pivot</code> is the joint the part rotates around, measured from the part's own top-left corner.</p>
+    <pre id="formatText"></pre>
+  </div>
+  <div class="card">
+    <div class="eyebrow">Stretch</div>
+    <h2>Build a whole world</h2>
+    <p>A world is its own folder, like <code>worlds/advent-map/</code>, with an <code>index.html</code> and a small <code>world.json</code> (name, icon, short description). It doesn't need characters at first. Later it can use one, even just their head, to move around.</p>
+    <p>Add your world to the <a href="../">map</a> with a pull request. The README in the repo shows how.</p>
+  </div>
+</section>
+
+<style>
+footer{background:var(--deep);color:#fff;margin-top:36px;padding:22px 0;font-size:13px}
+footer p{margin:0;opacity:.9}
+</style>
+<footer><div class="wrap"><p>HART Studio Common Room. Characters added to the <code>characters/</code> folder of the repo appear here for everyone.</p></div></footer>
+
+<script>
+// ---------- Shared layout + helpers ----------
+const LAYOUT = {
+  head:{x:12,y:0,w:40,h:36,pivot:[20,34]},
+  body:{x:18,y:32,w:28,h:32,pivot:[14,2]},
+  armL:{x:11,y:35,w:8,h:24,pivot:[4,2]},
+  armR:{x:45,y:35,w:8,h:24,pivot:[4,2]},
+  legL:{x:21,y:62,w:10,h:26,pivot:[5,2]},
+  legR:{x:33,y:62,w:10,h:26,pivot:[5,2]}
+};
+const PARTS = ["head","body","armL","armR","legL","legR"];
+const DRAW_ORDER = ["armL","legL","legR","body","armR","head"];
+const svg = (w,h,inner) => "data:image/svg+xml;base64," + btoa(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${inner}</svg>`);
+const limb = c => svg(8,24,`<rect x="1" y="0" width="6" height="24" rx="3" fill="${c}"/>`);
+const leg = (c,s) => svg(10,26,`<rect x="1" y="0" width="8" height="22" rx="4" fill="${c}"/><rect x="0" y="19" width="10" height="7" rx="3.5" fill="${s}"/>`);
+const bodyPart = c => svg(28,32,`<rect x="0" y="0" width="28" height="32" rx="11" fill="${c}"/>`);
+const face = `<circle cx="14" cy="18" r="2.2" fill="#1A1A1A"/><circle cx="26" cy="18" r="2.2" fill="#1A1A1A"/><path d="M15 24 Q20 28.5 25 24" stroke="#1A1A1A" stroke-width="2" fill="none" stroke-linecap="round"/>`;
+function makeChar(name, heads, colors){
+  const parts = {};
+  const srcs = {head:heads, body:bodyPart(colors.body), armL:limb(colors.limb), armR:limb(colors.limb), legL:leg(colors.limb,colors.shoe), legR:leg(colors.limb,colors.shoe)};
+  PARTS.forEach(p => parts[p] = {...LAYOUT[p], src:srcs[p]});
+  return {name, version:1, parts};
+}
+
+// ---------- Sample characters (used only if the shared list can't be loaded) ----------
+const SAMPLES = [
+  makeChar("Sunny", svg(40,36,`<circle cx="20" cy="19" r="16.5" fill="#F88C00"/>${face}`), {body:"#F88C00",limb:"#E07A00",shoe:"#1F6FA8"}),
+  makeChar("Pip", svg(40,36,`<line x1="20" y1="1" x2="20" y2="9" stroke="#5B6B78" stroke-width="2"/><circle cx="20" cy="2.5" r="2.5" fill="#F25C7A"/><rect x="5" y="8" width="30" height="27" rx="7" fill="#7FCBC0"/>${face}`), {body:"#9AA9B5",limb:"#7FCBC0",shoe:"#5B6B78"}),
+  makeChar("Plum", svg(40,36,`<circle cx="20" cy="7" r="7" fill="#7D5BA6"/><circle cx="20" cy="20" r="15" fill="#F6D2B8"/><path d="M5 18 Q8 4 20 5 Q32 4 35 18 Q28 11 20 12 Q12 11 5 18Z" fill="#7D5BA6"/>${face}`), {body:"#B9A3E0",limb:"#F6D2B8",shoe:"#7D5BA6"})
+];
+
+// ---------- Abilities: each one is the size of a pull request ----------
+const HART = { abilities:{}, registerAbility(a){ this.abilities[a.name] = a; renderButtons(); } };
+
+// ---------- Room engine ----------
+const room = document.getElementById("room");
+const chars = [];
+let selected = null;
+
+function validate(d){
+  if(!d || typeof d !== "object") return "That isn't a character object.";
+  if(typeof d.name !== "string" || !d.name.trim()) return "Add a \"name\".";
+  if(d.name.length > 40) return "Name is over 40 characters.";
+  if(!d.parts || typeof d.parts !== "object") return "Missing \"parts\".";
+  for(const p of PARTS){
+    const q = d.parts[p];
+    if(!q) return `Missing part "${p}".`;
+    if(typeof q.src !== "string" || !/^data:image\/(png|svg\+xml|webp|gif|jpeg);base64,/.test(q.src)) return `Part "${p}" needs a base64 image data URI.`;
+    for(const k of ["x","y","w","h"]) if(typeof q[k] !== "number" || q[k] < -20 || q[k] > 120) return `Part "${p}" has a bad "${k}".`;
+    if(!Array.isArray(q.pivot) || q.pivot.length !== 2 || q.pivot.some(n => typeof n !== "number")) return `Part "${p}" needs a pivot like [4, 2].`;
+  }
+  if(JSON.stringify(d).length > 300000) return "Character file is over 300 KB. Ask for smaller parts.";
+  return null;
+}
+
+function roomBounds(){
+  const W = room.clientWidth, H = room.clientHeight;
+  return {minX:4, maxX:W-68, minY:H*0.6-90, maxY:H-100};
+}
+const rand = (a,b) => a + Math.random()*(b-a);
+
+function addCharacter(def){
+  const el = document.createElement("div");
+  el.className = "char";
+  el.innerHTML = `<div class="shadow"></div><div class="rig"></div><div class="name"></div>`;
+  el.querySelector(".name").textContent = def.name;
+  const rig = el.querySelector(".rig");
+  const imgs = {};
+  DRAW_ORDER.forEach(p => {
+    const q = def.parts[p], img = document.createElement("img");
+    img.src = q.src; img.alt = "";
+    Object.assign(img.style, {left:q.x+"px", top:q.y+"px", width:q.w+"px", height:q.h+"px", transformOrigin:`${q.pivot[0]}px ${q.pivot[1]}px`});
+    rig.appendChild(img); imgs[p] = img;
+  });
+  const b = roomBounds();
+  const c = {def, el, rig, imgs, x:rand(b.minX,b.maxX), y:rand(b.minY,b.maxY), target:null, wait:rand(0,2), facing:1, phase:rand(0,6), speed:rand(38,60), anim:null, moving:false};
+  el.addEventListener("click", e => { e.stopPropagation(); select(c); });
+  room.appendChild(el);
+  chars.push(c);
+  return c;
+}
+
+function select(c){
+  if(selected) selected.el.classList.remove("sel");
+  selected = c;
+  c.el.classList.add("sel");
+  const who = document.getElementById("who");
+  who.innerHTML = "Picked: <b></b>";
+  who.querySelector("b").textContent = c.def.name;
+  renderButtons();
+}
+
+room.addEventListener("click", e => {
+  if(!selected) return;
+  const r = room.getBoundingClientRect(), b = roomBounds();
+  selected.target = {x:Math.min(b.maxX,Math.max(b.minX,e.clientX-r.left-32)), y:Math.min(b.maxY,Math.max(b.minY,e.clientY-r.top-90))};
+  selected.wait = 0;
+});
+
+function play(c, name){
+  const a = HART.abilities[name];
+  if(a && !c.anim) c.anim = {name, t0:performance.now()};
+}
+
+let last = performance.now();
+function tick(t){
+  const dt = Math.min(0.05,(t-last)/1000); last = t;
+  const b = roomBounds();
+  for(const c of chars){
+    const pose = {dy:0, tilt:0, rot:{head:0,body:0,armL:0,armR:0,legL:0,legR:0}};
+    let ab = null, p = 0;
+    if(c.anim){ ab = HART.abilities[c.anim.name]; p = (t-c.anim.t0)/ab.duration; if(p >= 1){ c.anim = null; ab = null; } }
+    c.moving = false;
+    if(!(ab && ab.pausesWalking)){
+      if(c.wait > 0) c.wait -= dt;
+      else {
+        if(!c.target) c.target = {x:rand(b.minX,b.maxX), y:rand(b.minY,b.maxY)};
+        const dx = c.target.x-c.x, dy = c.target.y-c.y, dist = Math.hypot(dx,dy);
+        if(dist < 2){ c.target = null; c.wait = rand(1,3.5); }
+        else {
+          const step = Math.min(dist, c.speed*dt);
+          c.x += dx/dist*step; c.y += dy/dist*step;
+          if(Math.abs(dx) > 0.5) c.facing = dx < 0 ? -1 : 1;
+          c.moving = true;
+        }
+      }
+    }
+    if(c.moving){
+      c.phase += dt*10;
+      const s = Math.sin(c.phase);
+      pose.rot.legL = s*24; pose.rot.legR = -s*24; pose.rot.armL = -s*20; pose.rot.armR = s*20;
+      pose.dy = -Math.abs(Math.cos(c.phase))*2;
+    }
+    if(ab) ab.update(pose, Math.min(1,Math.max(0,p)), c);
+    c.el.style.left = c.x+"px"; c.el.style.top = c.y+"px"; c.el.style.zIndex = 10+Math.round(c.y);
+    c.rig.style.transform = `translateY(${pose.dy}px) scaleX(${c.facing}) rotate(${pose.tilt}deg)`;
+    for(const part of PARTS) c.imgs[part].style.transform = `rotate(${pose.rot[part]}deg)`;
+  }
+  requestAnimationFrame(tick);
+}
+
+// ---------- Buttons ----------
+function renderButtons(){
+  const bar = document.getElementById("bar");
+  bar.querySelectorAll("button").forEach(x => x.remove());
+  Object.values(HART.abilities).forEach(a => {
+    const btn = document.createElement("button");
+    btn.className = "btn ghost";
+    btn.textContent = `${a.label} (${a.key.toUpperCase()})`;
+    btn.disabled = !selected;
+    btn.onclick = () => selected && play(selected, a.name);
+    bar.appendChild(btn);
+  });
+  const all = document.createElement("button");
+  all.className = "btn";
+  all.textContent = "Everyone celebrate 🎉";
+  all.onclick = () => chars.forEach((c,i) => setTimeout(() => play(c,"celebrate"), i*90));
+  bar.appendChild(all);
+}
+document.addEventListener("keydown", e => {
+  if(!selected || /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
+  const a = Object.values(HART.abilities).find(a => a.key === e.key.toLowerCase());
+  if(a) play(selected, a.name);
+});
+
+// ---------- Built-in abilities ----------
+HART.registerAbility({ name:"jump", label:"Jump", key:"j", duration:650, pausesWalking:false,
+  update(pose,p){ const s = Math.sin(Math.PI*p); pose.dy -= s*46; pose.rot.armL = 150*s; pose.rot.armR = -150*s; pose.rot.legL = 22*s; pose.rot.legR = -22*s; } });
+HART.registerAbility({ name:"wave", label:"Wave", key:"w", duration:1600, pausesWalking:true,
+  update(pose,p){ pose.rot.armR = -150 + Math.sin(p*Math.PI*8)*25; pose.rot.head = Math.sin(p*Math.PI*4)*6; } });
+HART.registerAbility({ name:"celebrate", label:"Celebrate", key:"c", duration:1800, pausesWalking:true,
+  update(pose,p){ const w = Math.sin(p*Math.PI*6); pose.dy = -Math.abs(w)*14; pose.rot.armL = 155 + w*15; pose.rot.armR = -155 - w*15; pose.rot.head = w*8; } });
+
+// ---------- Saving (this browser only) ----------
+const KEY = "hartCommonRoom.chars.v1";
+function loadSaved(){ try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch(e){ return []; } }
+function save(def){ try { const s = loadSaved(); s.push(def); localStorage.setItem(KEY, JSON.stringify(s)); return true; } catch(e){ return false; } }
+
+function addAndSave(def, msgEl){
+  const err = validate(def);
+  if(err){ msgEl.className = "msg err"; msgEl.textContent = err; return false; }
+  const c = addCharacter(def); select(c);
+  const kept = save(def);
+  msgEl.className = "msg ok";
+  msgEl.textContent = `${def.name} joined the room!` + (kept ? "" : " (Couldn't save it in this browser, so it'll be gone on reload.)");
+  room.scrollIntoView({behavior:"smooth", block:"center"});
+  return true;
+}
+
+// Picture → head on a simple body
+const PALETTE = [["#F25C7A","#D94467","#1F6FA8"],["#7FCBC0","#5DB3A6","#5B6B78"],["#F6C343","#E0A92A","#7D5BA6"],["#8CB8E8","#6C9ED6","#1A1A1A"],["#A8D58A","#8AC06A","#7D5BA6"]];
+document.getElementById("picFile").addEventListener("change", e => {
+  const f = e.target.files[0], msg = document.getElementById("picMsg");
+  e.target.value = "";
+  if(!f) return;
+  const name = document.getElementById("picName").value.trim() || "New friend";
+  const url = URL.createObjectURL(f), img = new Image();
+  img.onload = () => {
+    const cv = document.createElement("canvas"); cv.width = cv.height = 80;
+    const s = Math.min(img.width,img.height), ctx = cv.getContext("2d");
+    ctx.beginPath(); ctx.arc(40,40,40,0,Math.PI*2); ctx.clip();
+    ctx.drawImage(img,(img.width-s)/2,(img.height-s)/2,s,s,0,0,80,80);
+    URL.revokeObjectURL(url);
+    const [body,limbC,shoe] = PALETTE[Math.floor(Math.random()*PALETTE.length)];
+    const def = makeChar(name, cv.toDataURL("image/png"), {body, limb:limbC, shoe});
+    def.parts.head = {...def.parts.head, x:11, y:-4, w:42, h:42, pivot:[21,40]};
+    addAndSave(def, msg);
+  };
+  img.onerror = () => { msg.className = "msg err"; msg.textContent = "Couldn't read that image. Try a PNG or JPG."; };
+  img.src = url;
+});
+
+// JSON upload / paste
+function addFromText(text, msg){
+  try { addAndSave(JSON.parse(text), msg); }
+  catch(err){ msg.className = "msg err"; msg.textContent = "That isn't valid JSON. Check that you copied the whole file."; }
+}
+document.getElementById("jsonFile").addEventListener("change", e => {
+  const f = e.target.files[0]; e.target.value = "";
+  if(f) f.text().then(t => addFromText(t, document.getElementById("jsonMsg")));
+});
+document.getElementById("pasteAdd").addEventListener("click", () => addFromText(document.getElementById("jsonPaste").value, document.getElementById("jsonMsg")));
+
+// ---------- Contributor text ----------
+const layoutLines = PARTS.map(p => { const q = LAYOUT[p]; return `  ${p}: x ${q.x}, y ${q.y}, w ${q.w}, h ${q.h}, pivot [${q.pivot}]`; }).join("\n");
+document.getElementById("promptText").textContent =
+`Help me turn the attached image (something special from my year) into a character for the HART Studio Common Room.
+
+1. Redraw it as a simple, cute character made of flat SVG shapes. No text, no scripts, no links, no external images.
+2. Split it into 6 separate SVGs: head, body, armL, armR, legL, legR.
+3. Everything fits in a 64 × 96 box. Use these positions and sizes (x, y = top-left in the box; pivot = the joint, measured from the part's own top-left):
+${layoutLines}
+   Arms and legs should hang straight down from their pivot so they can swing.
+4. Use code to base64-encode each SVG as a data URI: data:image/svg+xml;base64,...
+5. Give me ONE JSON file in exactly this format, under 100 KB:
+{
+  "name": "<character name>",
+  "version": 1,
+  "parts": {
+    "head": { "x": 12, "y": 0, "w": 40, "h": 36, "pivot": [20, 34], "src": "data:image/svg+xml;base64,..." },
+    ...the same for body, armL, armR, legL, legR
+  }
+}
+Save it as <character-name>.json so I can download it.`;
+
+document.getElementById("abilityText").textContent =
+`// abilities/cartwheel.js  — one file, one pull request
+HART.registerAbility({
+  name: "cartwheel",
+  label: "Cartwheel",
+  key: "k",              // keyboard shortcut
+  duration: 900,         // milliseconds
+  pausesWalking: true,
+  update(pose, p) {      // p goes from 0 to 1
+    pose.tilt = p * 360;
+    pose.dy = -Math.sin(Math.PI * p) * 20;
+    pose.rot.armL = 160;
+    pose.rot.armR = -160;
+  }
+});`;
+
+const example = {name:"Sunny", version:1, parts:{}};
+PARTS.forEach(p => example.parts[p] = {...LAYOUT[p], src:"data:image/svg+xml;base64,PHN2Zy4uLg=="});
+document.getElementById("formatText").textContent = JSON.stringify(example, null, 1).replace(/\[\n\s+(\S+),\n\s+(\S+)\n\s+\]/g, "[$1, $2]");
+
+document.querySelectorAll("[data-copy]").forEach(btn => btn.addEventListener("click", async () => {
+  const text = document.getElementById(btn.dataset.copy).textContent, label = btn.textContent;
+  try { await navigator.clipboard.writeText(text); btn.textContent = "Copied!"; }
+  catch(e){ btn.textContent = "Select the text to copy"; }
+  setTimeout(() => btn.textContent = label, 1600);
+}));
+
+// ---------- Start ----------
+// Everyone's characters come from the shared manifest (built from the characters/ folder).
+// If it can't be loaded (for example the file was opened directly), fall back to the samples.
+fetch("../manifest.json")
+  .then(r => r.ok ? r.json() : Promise.reject())
+  .then(m => (m.characters || []).filter(d => !validate(d)))
+  .catch(() => [])
+  .then(shared => {
+    (shared.length ? shared : SAMPLES).forEach(addCharacter);
+    loadSaved().forEach(d => { if(!validate(d)) addCharacter(d); });
+  });
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
