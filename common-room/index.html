@@ -300,6 +300,29 @@ function renderButtons(){
   all.textContent = "Everyone celebrate 🎉";
   all.onclick = () => chars.forEach((c,i) => setTimeout(() => play(c,"celebrate"), i*90));
   bar.appendChild(all);
+  // Characters saved on this device (not the shared ones) can be removed from this device.
+  if(selected && selected.saved){
+    const rm = document.createElement("button");
+    rm.className = "btn ghost";
+    rm.textContent = "Remove from this device";
+    let armed = null;
+    rm.onclick = () => {
+      if(!armed){
+        rm.textContent = "Tap again to remove";
+        armed = setTimeout(() => { armed = null; rm.textContent = "Remove from this device"; }, 3000);
+        return;
+      }
+      clearTimeout(armed);
+      const c = selected;
+      removeSaved(c.def);
+      c.el.remove();
+      chars.splice(chars.indexOf(c), 1);
+      selected = null;
+      document.getElementById("who").textContent = "Tap a character to pick them.";
+      renderButtons();
+    };
+    bar.appendChild(rm);
+  }
 }
 document.addEventListener("keydown", e => {
   if(!selected || /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
@@ -331,12 +354,19 @@ HART.registerAbility({ name:"fly", label:"Fly", key:"f", duration:3200, pausesWa
 // ---------- Saving (this browser only) ----------
 const KEY = "hartCommonRoom.chars.v1";
 function loadSaved(){ try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch(e){ return []; } }
+function removeSaved(def){
+  try {
+    const s = loadSaved(), i = s.findIndex(x => JSON.stringify(x) === JSON.stringify(def));
+    if(i >= 0){ s.splice(i,1); localStorage.setItem(KEY, JSON.stringify(s)); }
+    return true;
+  } catch(e){ return false; }
+}
 function save(def){ try { const s = loadSaved(); s.push(def); localStorage.setItem(KEY, JSON.stringify(s)); return true; } catch(e){ return false; } }
 
 function addAndSave(def, msgEl){
   const err = validate(def);
   if(err){ msgEl.className = "msg err"; msgEl.textContent = err; return false; }
-  const c = addCharacter(def); select(c);
+  const c = addCharacter(def); c.saved = true; select(c);
   const kept = save(def);
   msgEl.className = "msg ok";
   msgEl.textContent = `${def.name} joined the room!` + (kept ? "" : " (Couldn't save it in this browser, so it'll be gone on reload.)");
@@ -436,7 +466,7 @@ fetch("../manifest.json")
   .catch(() => [])
   .then(shared => {
     (shared.length ? shared : SAMPLES).forEach(addCharacter);
-    loadSaved().forEach(d => { if(!validate(d)) addCharacter(d); });
+    loadSaved().forEach(d => { if(!validate(d)) addCharacter(d).saved = true; });
   });
 requestAnimationFrame(tick);
 </script>
