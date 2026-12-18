@@ -121,7 +121,24 @@ function node(tag, cls, icon, title, sub){
 }
 
 // Worlds are placed in rings around the Common Room. Ring 1 holds up to 6, ring 2 up to 12, and so on.
+// Each ring drifts slowly around the Common Room, alternating direction, outer rings a little slower.
+let orbiters = [], orbitFrame = 0, orbitLast = 0;
+const reduceMotion = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+function orbit(t){
+  const dt = Math.min(0.1, (t - orbitLast)/1000); orbitLast = t;
+  if(!current){
+    orbiters.forEach(o => {
+      if(o.el.matches(":hover, :focus-visible")) return;   // hold still while someone is aiming at it
+      o.angle += o.speed*dt;
+      o.el.style.left = (o.cx + Math.cos(o.angle)*o.r) + "px";
+      o.el.style.top = (o.cy + Math.sin(o.angle)*o.r) + "px";
+    });
+  }
+  orbitFrame = requestAnimationFrame(orbit);
+}
+
 function layout(){
+  cancelAnimationFrame(orbitFrame); orbiters = [];
   mapEl.innerHTML = "";
   const rings = [];
   let left = worlds.slice(), k = 1;
@@ -157,8 +174,10 @@ function layout(){
       n.style.top = (cy + Math.sin(angle)*radius(i+1)) + "px";
       n.addEventListener("click", () => openWorld(w));
       mapEl.appendChild(n);
+      orbiters.push({ el:n, cx, cy, r:radius(i+1), angle, speed:(i%2 ? -1 : 1) * 0.045/(i+1) });
     });
   });
+  if(!reduceMotion && orbiters.length){ orbitLast = performance.now(); orbitFrame = requestAnimationFrame(orbit); }
 
   // Start with the Common Room in the middle of the screen.
   requestAnimationFrame(() => {
