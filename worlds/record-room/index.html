@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Record Room</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;font-family:system-ui,sans-serif;background:#c99a6b;touch-action:none;-webkit-user-select:none;user-select:none}
+  #world{position:relative;width:100%;height:100%;background:#c99a6b;overflow:hidden}
+  #wall{position:absolute;left:0;right:0;top:0;padding:46px 12px 14px;box-sizing:border-box;display:flex;flex-wrap:wrap;gap:14px;justify-content:center;align-items:flex-end;
+    background:repeating-linear-gradient(90deg,#f6e3c5 0 26px,#f0d9b5 26px 52px);border-bottom:10px solid #8a5a3c}
+  #hud{position:absolute;left:10px;right:10px;top:8px;z-index:2000;text-align:center;font-size:13px;color:#4a3320;background:rgba(255,255,255,.85);border-radius:999px;padding:5px 12px}
+
+  /* bookshelf */
+  #shelf{width:min(100%,340px);background:#a9743f;border:6px solid #8a5a3c;border-radius:6px;box-sizing:border-box}
+  .row{height:92px;display:flex;align-items:flex-end;gap:3px;padding:0 8px;border-bottom:6px solid #8a5a3c;background:#c58b52}
+  .row:last-child{border-bottom:none}
+  .book{width:16px;border-radius:2px 2px 0 0}
+  .plant{font-size:34px;line-height:1;margin-left:6px}
+  .rec{position:relative;width:62px;height:76px;margin:0 4px;cursor:pointer;transition:opacity .25s}
+  .rec .disc{position:absolute;left:5px;right:5px;top:0;height:30px;border-radius:50% 50% 0 0;background:#1b1b1b}
+  .rec .sleeve{position:absolute;left:0;right:0;bottom:0;height:60px;border-radius:3px;box-shadow:0 1px 3px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;text-align:center;font-size:10px;font-weight:700;color:#fff;line-height:1.1;padding:3px;box-sizing:border-box}
+  .rec.out{opacity:.35}
+
+  /* turntable */
+  #tt{width:220px;text-align:center}
+  #deck{position:relative;width:220px;height:130px;background:#6b4326;border-radius:10px;box-shadow:0 5px 0 #4a2d18;cursor:pointer}
+  #platter{position:absolute;left:14px;top:9px;width:112px;height:112px;border-radius:50%;background:#2c2c2c;box-shadow:inset 0 0 0 4px #3a3a3a}
+  #vinyl{position:absolute;inset:6px;border-radius:50%;background:repeating-radial-gradient(circle,#111 0 2px,#1d1d1d 2px 4px);display:none}
+  #vinyl.on{display:block}
+  #vinyl.spin{animation:spin 1.8s linear infinite}
+  #label{position:absolute;left:50%;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;background:#e85d75}
+  #label::after{content:"";position:absolute;left:50%;top:50%;width:5px;height:5px;margin:-2.5px 0 0 -2.5px;border-radius:50%;background:#f6e3c5}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  #armBase{position:absolute;left:182px;top:14px;width:16px;height:16px;border-radius:50%;background:#bbb;box-shadow:0 1px 2px rgba(0,0,0,.5)}
+  #arm{position:absolute;left:187px;top:22px;width:6px;height:95px;background:#d8d8d8;border-radius:3px;transform-origin:3px 0;transform:rotate(18deg);transition:transform .7s ease}
+  #arm.down{transform:rotate(59deg)}
+  #arm::after{content:"";position:absolute;left:-2px;bottom:-4px;width:10px;height:12px;border-radius:2px;background:#888}
+  #now{margin-top:12px;font-size:13px;color:#4a3320;font-weight:600;min-height:16px}
+
+  /* character */
+  #me{position:absolute;width:64px;height:96px}
+  #me .rig{position:absolute;inset:0}
+  #me img{position:absolute}
+  .note{position:absolute;font-size:22px;pointer-events:none;animation:floatup 2.2s ease-out forwards;z-index:3000}
+  @keyframes floatup{from{opacity:.9;transform:translateY(0)}to{opacity:0;transform:translateY(-70px)}}
+  @media (prefers-reduced-motion:reduce){#vinyl.spin{animation-duration:6s}.note{display:none}}
+</style>
+</head>
+<body>
+<div id="world">
+  <div id="hud">Tap a record to play it. Tap the turntable to stop. Tap the floor to walk.</div>
+  <div id="wall">
+    <div id="shelf">
+      <div class="row" id="row1"></div>
+      <div class="row" id="row2"></div>
+    </div>
+    <div id="tt">
+      <div id="deck" role="button" aria-label="Turntable. Tap to stop the music.">
+        <div id="platter"><div id="vinyl"><div id="label"></div></div></div>
+        <div id="armBase"></div>
+        <div id="arm"></div>
+      </div>
+      <div id="now">Pick a record</div>
+    </div>
+  </div>
+  <div id="me"><div class="rig"></div></div>
+</div>
+
+<script>
+// ---- HART Universe world contract ----
+// The map sends the player's character like this:
+//   { type: "hart-character", character: { name, parts: { head, body, armL, armR, legL, legR } } }
+// Each part: { x, y, w, h, pivot: [px, py], src: "data:image/..." } in a 64 x 96 box.
+// If nothing arrives within one second, we use a simple placeholder so the world can be tested alone.
+
+const PARTS = ["head","body","armL","armR","legL","legR"];
+const ORDER = ["armL","legL","legR","body","armR","head"];
+const world = document.getElementById("world");
+const wall = document.getElementById("wall");
+const me = document.getElementById("me");
+const rig = me.querySelector(".rig");
+const imgs = {};
+let started = false;
+
+function svgUri(w,h,inner){ return "data:image/svg+xml;base64," + btoa('<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'">'+inner+'</svg>'); }
+function placeholder(){
+  const mk = (x,y,w,h,pivot,src) => ({x,y,w,h,pivot,src});
+  return { name:"Visitor", parts:{
+    head:mk(12,0,40,36,[20,34],svgUri(40,36,'<circle cx="20" cy="19" r="16" fill="#f4b9a0"/>')),
+    body:mk(18,32,28,32,[14,2],svgUri(28,32,'<rect width="28" height="32" rx="11" fill="#1f6fa8"/>')),
+    armL:mk(11,35,8,24,[4,2],svgUri(8,24,'<rect x="1" width="6" height="24" rx="3" fill="#1f6fa8"/>')),
+    armR:mk(45,35,8,24,[4,2],svgUri(8,24,'<rect x="1" width="6" height="24" rx="3" fill="#1f6fa8"/>')),
+    legL:mk(21,62,10,26,[5,2],svgUri(10,26,'<rect x="1" width="8" height="26" rx="4" fill="#444"/>')),
+    legR:mk(33,62,10,26,[5,2],svgUri(10,26,'<rect x="1" width="8" height="26" rx="4" fill="#444"/>'))
+  }};
+}
+function start(character){
+  if(started) return;
+  started = true;
+  ORDER.forEach(p => {
+    const q = character.parts[p], img = document.createElement("img");
+    img.src = q.src; img.alt = "";
+    img.style.cssText = "left:"+q.x+"px;top:"+q.y+"px;width:"+q.w+"px;height:"+q.h+"px;transform-origin:"+q.pivot[0]+"px "+q.pivot[1]+"px";
+    rig.appendChild(img); imgs[p] = img;
+  });
+}
+window.addEventListener("message", (e) => {
+  if(e.data && e.data.type === "hart-character" && e.data.character && e.data.character.parts) start(e.data.character);
+});
+setTimeout(() => start(placeholder()), 1000);
+
+// ---- The tunes ----
+// Each note is "NAME:BEATS". "-" is a rest. Both lines of a tune add up to the same number of beats so they loop together.
+const TUNES = [
+  { id:"porch", title:"Porch Light", color:"#e8a25d", bpm:72, mood:"sway",
+    lead:{type:"triangle", vol:0.30, atk:0.04, rel:0.5, legato:1.0},
+    bass:{type:"sine", vol:0.34, atk:0.06, rel:0.6, legato:1.0},
+    melody:"E4:2 G4:1 A4:1 G4:2 E4:2 D4:2 E4:1 G4:1 E4:4 C4:2 D4:1 E4:1 G4:2 A4:2 G4:1 E4:1 D4:2 C4:4 " +
+           "E4:2 G4:1 A4:1 C5:2 A4:2 G4:2 E4:1 D4:1 E4:4 D4:2 E4:1 G4:1 A4:2 G4:2 E4:2 D4:2 C4:4",
+    bassline:"C3:4 A2:4 F2:4 G2:4 C3:4 A2:4 F2:4 G2:4 C3:4 A2:4 F2:4 G2:4 C3:4 A2:4 F2:4 G2:4" },
+  { id:"rain", title:"Little Rain", color:"#5aa5c8", bpm:104, mood:"sway",
+    lead:{type:"sine", vol:0.30, atk:0.01, rel:0.45, legato:0.55},
+    bass:{type:"triangle", vol:0.26, atk:0.03, rel:0.5, legato:0.95},
+    melody:"A4:.5 C5:.5 E5:.5 C5:.5 A4:.5 C5:.5 E5:.5 G5:.5 E5:.5 D5:.5 C5:.5 D5:.5 E5:.5 D5:.5 C5:.5 A4:.5 " +
+           "D5:.5 E5:.5 G5:.5 E5:.5 D5:.5 E5:.5 G5:.5 A5:.5 G5:.5 E5:.5 D5:.5 C5:.5 A4:2 " +
+           "A4:.5 C5:.5 E5:.5 C5:.5 A4:.5 C5:.5 E5:.5 G5:.5 D5:.5 E5:.5 G5:.5 E5:.5 D5:.5 E5:.5 G5:.5 A5:.5 " +
+           "E5:.5 D5:.5 C5:.5 D5:.5 E5:.5 D5:.5 C5:.5 A4:.5 A5:.5 E5:.5 C5:.5 A4:.5 A4:2",
+    bassline:"A2:4 A2:4 C3:4 D3:4 A2:4 D3:4 E3:4 A2:4" },
+  { id:"walk", title:"Sunday Walk", color:"#7fb069", bpm:120, mood:"bounce",
+    lead:{type:"triangle", vol:0.34, atk:0.01, rel:0.2, legato:0.8},
+    bass:{type:"sine", vol:0.42, atk:0.01, rel:0.12, legato:0.5},
+    melody:"G4:1 B4:.5 D5:.5 G5:1 D5:1 E5:1 D5:.5 B4:.5 C5:2 A4:1 C5:.5 E5:.5 D5:1 C5:1 B4:1 A4:.5 G4:.5 G4:2 " +
+           "G4:1 B4:.5 D5:.5 G5:1 E5:1 D5:1 B4:.5 G4:.5 A4:2 C5:1 D5:1 E5:1 F#5:1 G5:2 D5:1 G4:1",
+    bassline:"G2:1 D3:1 G2:1 D3:1 C3:1 G2:1 C3:1 G2:1 A2:1 E3:1 A2:1 E3:1 D3:1 D3:1 G2:2 " +
+             "G2:1 D3:1 G2:1 D3:1 C3:1 G2:1 D3:1 A2:1 C3:1 G2:1 D3:1 D3:1 G2:4" }
+];
+const SEMI = {C:0,D:2,E:4,F:5,G:7,A:9,B:11};
+function parse(str){
+  return str.trim().split(/\s+/).map(tok => {
+    const parts = tok.split(":"), beats = parseFloat(parts[1]);
+    if(parts[0] === "-") return {m:null, b:beats};
+    const m = /^([A-G])([#b]?)(\d)$/.exec(parts[0]);
+    return {m: 12*(parseInt(m[3],10)+1) + SEMI[m[1]] + (m[2]==="#" ? 1 : m[2]==="b" ? -1 : 0), b:beats};
+  });
+}
+TUNES.forEach(t => { t.mel = parse(t.melody); t.bas = parse(t.bassline); });
+
+// ---- Playing sound (Web Audio, no files needed) ----
+let ctx = null, play = null;       // play = the tune that is on right now
+function freq(m){ return 440 * Math.pow(2, (m-69)/12); }
+function voice(f, t, dur, v, out){
+  const o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = v.type; o.frequency.value = f;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(v.vol, t + v.atk);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur + v.rel);
+  o.connect(g); g.connect(out);
+  o.start(t); o.stop(t + dur + v.rel + 0.05);
+}
+function crackleBuffer(){
+  const n = ctx.sampleRate*3, buf = ctx.createBuffer(1, n, ctx.sampleRate), d = buf.getChannelData(0);
+  for(let i = 0; i < n; i++) d[i] = (Math.random()-0.5)*0.006;
+  for(let k = 0; k < 14; k++){ const at = Math.floor(Math.random()*(n-4)); d[at] = (Math.random()-0.5)*0.9; d[at+1] = -d[at]*0.5; }
+  return buf;
+}
+function startTune(tune){
+  if(!ctx){ const AC = window.AudioContext || window.webkitAudioContext; if(!AC) return false; ctx = new AC(); }
+  if(ctx.state === "suspended") ctx.resume();
+  stopTune(true);
+  const out = ctx.createGain(); out.gain.value = 0.55;
+  const warm = ctx.createBiquadFilter(); warm.type = "lowpass"; warm.frequency.value = 3800;
+  out.connect(warm); warm.connect(ctx.destination);
+  const noise = ctx.createBufferSource(); noise.buffer = crackleBuffer(); noise.loop = true;
+  const ng = ctx.createGain(); ng.gain.value = 0.5; noise.connect(ng); ng.connect(out); noise.start();
+  const spb = 60 / tune.bpm, t0 = ctx.currentTime + 0.15;
+  const tracks = [
+    {notes:tune.mel, v:tune.lead, i:0, next:t0, oct:0},
+    {notes:tune.bas, v:tune.bass, i:0, next:t0, oct:0}
+  ];
+  const timer = setInterval(() => {
+    tracks.forEach(tr => {
+      while(tr.next < ctx.currentTime + 0.5){
+        const n = tr.notes[tr.i];
+        if(n.m !== null) voice(freq(n.m), tr.next, n.b*spb*tr.v.legato, tr.v, out);
+        tr.next += n.b*spb; tr.i = (tr.i+1) % tr.notes.length;
+      }
+    });
+  }, 80);
+  play = {tune, out, noise, timer, spb, t0};
+  return true;
+}
+function stopTune(quick){
+  if(!play) return;
+  const p = play; play = null;
+  clearInterval(p.timer);
+  const now = ctx.currentTime;
+  p.out.gain.cancelScheduledValues(now);
+  p.out.gain.setValueAtTime(p.out.gain.value, now);
+  p.out.gain.linearRampToValueAtTime(0.0001, now + (quick ? 0.05 : 0.4));
+  setTimeout(() => { try { p.noise.stop(); p.out.disconnect(); } catch(e){} }, 600);
+}
+
+// ---- The room: shelf, records, turntable ----
+function el(tag, cls, text){ const e = document.createElement(tag); if(cls) e.className = cls; if(text) e.textContent = text; return e; }
+const bookColors = ["#b5483a","#3d6b8e","#d9a441","#5b7f4c","#7b4f8a","#c9704a","#2f5d62","#9a3b55"];
+function books(row, n, seed){
+  for(let i = 0; i < n; i++){
+    const b = el("div","book");
+    b.style.height = (46 + ((seed*7 + i*13) % 30)) + "px";
+    b.style.background = bookColors[(seed + i*3) % bookColors.length];
+    row.appendChild(b);
+  }
+}
+const row1 = document.getElementById("row1"), row2 = document.getElementById("row2");
+books(row1, 6, 1); row1.appendChild(el("div","plant","🪴")); books(row1, 6, 4);
+books(row2, 2, 2);
+const recEls = {};
+TUNES.forEach(t => {
+  const r = el("div","rec");
+  r.setAttribute("role","button"); r.setAttribute("tabindex","0"); r.setAttribute("aria-label","Play " + t.title);
+  r.appendChild(el("div","disc"));
+  const s = el("div","sleeve", t.title); s.style.background = t.color;
+  r.appendChild(s);
+  r.addEventListener("click", () => choose(t));
+  r.addEventListener("keydown", e => { if(e.key === "Enter" || e.key === " ") choose(t); });
+  row2.appendChild(r); recEls[t.id] = r;
+});
+books(row2, 2, 6);
+
+const vinyl = document.getElementById("vinyl"), label = document.getElementById("label");
+const arm = document.getElementById("arm"), now = document.getElementById("now");
+function choose(t){
+  Object.values(recEls).forEach(r => r.classList.remove("out"));
+  if(!startTune(t)){ now.textContent = "Sound isn't available here"; return; }
+  recEls[t.id].classList.add("out");
+  label.style.background = t.color;
+  vinyl.classList.add("on","spin");
+  arm.classList.add("down");
+  now.textContent = "Now playing: " + t.title;
+}
+function stop(){
+  stopTune(false);
+  Object.values(recEls).forEach(r => r.classList.remove("out"));
+  vinyl.classList.remove("on","spin");
+  arm.classList.remove("down");
+  now.textContent = "Pick a record";
+}
+document.getElementById("deck").addEventListener("click", stop);
+
+// ---- Walking and dancing ----
+const state = { x:30, y:300, tx:null, ty:null, facing:1, phase:0, keys:{}, lastNote:0 };
+function floorTop(){ return Math.min(wall.offsetHeight - 60, world.clientHeight - 96 - 40); }
+addEventListener("keydown", e => { state.keys[e.key.toLowerCase()] = true; });
+addEventListener("keyup", e => { state.keys[e.key.toLowerCase()] = false; });
+world.addEventListener("pointerdown", e => {
+  if(e.target.closest("#shelf, #tt")) return;
+  const r = world.getBoundingClientRect();
+  state.tx = e.clientX - r.left - 32; state.ty = e.clientY - r.top - 90;
+});
+
+function puffNote(){
+  const n = el("div","note", Math.random() < 0.5 ? "♪" : "♫");
+  n.style.left = (state.x + 20 + Math.random()*30) + "px";
+  n.style.top = (state.y - 6) + "px";
+  world.appendChild(n);
+  setTimeout(() => n.remove(), 2300);
+}
+
+let last = performance.now();
+function tick(t){
+  const dt = Math.min(0.05, (t-last)/1000); last = t;
+  const W = world.clientWidth, H = world.clientHeight, speed = 150;
+  let dx = 0, dy = 0;
+  const k = state.keys;
+  if(k.arrowleft || k.a) dx -= 1; if(k.arrowright || k.d) dx += 1;
+  if(k.arrowup || k.w) dy -= 1; if(k.arrowdown || k.s) dy += 1;
+  if(dx || dy){ state.tx = null; }
+  else if(state.tx !== null){
+    const ax = state.tx - state.x, ay = state.ty - state.y, d = Math.hypot(ax, ay);
+    if(d < 4) state.tx = null; else { dx = ax/d; dy = ay/d; }
+  }
+  const moving = dx || dy;
+  if(moving){
+    const len = Math.hypot(dx, dy) || 1;
+    state.x += dx/len*speed*dt; state.y += dy/len*speed*dt;
+    if(dx) state.facing = dx < 0 ? -1 : 1;
+    state.phase += dt*10;
+  }
+  state.x = Math.max(0, Math.min(W-64, state.x));
+  state.y = Math.max(floorTop(), Math.min(H-96, state.y));
+  me.style.left = state.x+"px"; me.style.top = state.y+"px"; me.style.zIndex = 10 + Math.round(state.y);
+
+  let dyPose = 0, tilt = 0;
+  const swing = { head:0, legL:0, legR:0, armL:0, armR:0 };
+  if(moving){
+    const s = Math.sin(state.phase);
+    swing.legL = s*24; swing.legR = -s*24; swing.armL = -s*20; swing.armR = s*20;
+  } else if(play && ctx){
+    const beat = (ctx.currentTime - play.t0) / play.spb;
+    const s = Math.sin(beat*Math.PI), s2 = Math.sin(beat*Math.PI/2);
+    if(play.tune.mood === "bounce"){
+      dyPose = -Math.abs(s)*9; swing.armL = 95 + s2*30; swing.armR = -(95 - s2*30); swing.head = s2*7;
+      swing.legL = s*10; swing.legR = -s*10;
+    } else {
+      dyPose = -Math.abs(s)*3; tilt = s2*4; swing.armL = 18 + s2*12; swing.armR = -(18 - s2*12); swing.head = s2*5;
+    }
+    if(t - state.lastNote > 1100){ state.lastNote = t; puffNote(); }
+  }
+  rig.style.transform = "translateY("+dyPose+"px) scaleX("+state.facing+") rotate("+tilt+"deg)";
+  for(const p in imgs) imgs[p].style.transform = "rotate("+(swing[p] || 0)+"deg)";
+  requestAnimationFrame(tick);
+}
+state.y = 400;
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
