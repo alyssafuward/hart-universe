@@ -68,7 +68,7 @@ header p{margin:0;color:var(--grey);max-width:560px}
   <div class="bar" id="bar">
     <div class="who" id="who">Tap a character to pick them.</div>
   </div>
-  <p class="hint">With someone picked: tap the floor to send them there, or use the keys shown on each button.</p>
+  <p class="hint">With someone picked: tap the floor to send them there, or use the keys shown on each button. To share a character with everyone, tap <b>Download file</b> and ask Claude to add it to the <code>characters/</code> folder in a pull request.</p>
 </section>
 
 <style>
@@ -300,6 +300,20 @@ function renderButtons(){
   all.textContent = "Everyone celebrate 🎉";
   all.onclick = () => chars.forEach((c,i) => setTimeout(() => play(c,"celebrate"), i*90));
   bar.appendChild(all);
+  const dl = document.createElement("button");
+  dl.className = "btn ghost";
+  dl.textContent = "Download file";
+  dl.disabled = !selected;
+  dl.onclick = () => selected && downloadCharacter(selected.def);
+  bar.appendChild(dl);
+}
+function downloadCharacter(def){
+  const name = (def.name || "character").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") || "character";
+  const blob = new Blob([JSON.stringify(def,null,1)], {type:"application/json"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = name + ".json";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 document.addEventListener("keydown", e => {
   if(!selected || /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
