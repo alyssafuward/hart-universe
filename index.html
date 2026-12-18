@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The HART Universe</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=DM+Serif+Display&display=swap" rel="stylesheet">
+<style>
+:root{--pale:#F2F8FD;--mid:#C8DEF0;--deep:#1F6FA8;--ink:#1A1A1A;--grey:#666;--rule:#D8ECF8;--white:#fff;color-scheme:light}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;font-family:"DM Sans",system-ui,sans-serif;color:var(--ink);background:var(--pale);line-height:1.4;display:flex;flex-direction:column}
+h1{font-family:"DM Serif Display",Georgia,serif;font-weight:400;margin:0}
+.eyebrow{font-size:11px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--deep)}
+.btn{font:600 14px "DM Sans",sans-serif;border:0;border-radius:999px;padding:9px 16px;background:var(--deep);color:#fff;cursor:pointer;text-decoration:none;display:inline-block}
+.btn.ghost{background:rgba(255,255,255,.8);color:var(--deep);border:1.5px solid var(--deep)}
+
+header{padding:18px 20px 10px;display:flex;flex-wrap:wrap;gap:10px 20px;align-items:flex-end;justify-content:space-between}
+header h1{font-size:clamp(28px,6vw,42px);line-height:1.1}
+header p{margin:4px 0 0;color:var(--grey);font-size:14px}
+.picker{display:flex;flex-direction:column;gap:3px;font-size:12px;font-weight:600;color:var(--grey)}
+.picker select{font:500 14px "DM Sans",sans-serif;padding:8px 10px;border-radius:10px;border:1.5px solid var(--rule);background:#fff;color:var(--ink);min-width:170px}
+
+#mapScroll{flex:1;min-height:0;overflow:auto;position:relative;-webkit-overflow-scrolling:touch}
+#map{position:relative;margin:0 auto}
+#map svg{position:absolute;inset:0;pointer-events:none}
+.node{position:absolute;transform:translate(-50%,-50%);width:112px;text-align:center;text-decoration:none;color:var(--ink);background:none;border:0;padding:0;cursor:pointer;font:inherit}
+.node .disc{width:84px;height:84px;margin:0 auto 6px;border-radius:50%;background:#fff;border:3px solid var(--mid);display:flex;align-items:center;justify-content:center;font-size:38px;box-shadow:0 4px 0 rgba(31,111,168,.15);transition:transform .15s}
+.node:hover .disc,.node:focus-visible .disc{transform:translateY(-3px) scale(1.04);border-color:var(--deep)}
+.node b{display:block;font-size:13px;line-height:1.2}
+.node small{display:block;font-size:11px;color:var(--grey);line-height:1.25;margin-top:2px}
+.node.home{width:150px}
+.node.home .disc{width:120px;height:120px;font-size:54px;background:var(--deep);border-color:#fff;color:#fff}
+.node.home b{font-size:16px;font-family:"DM Serif Display",serif;font-weight:400}
+.empty{max-width:420px;margin:60px auto;padding:0 20px;text-align:center;color:var(--grey)}
+
+#viewer{position:fixed;inset:0;background:var(--pale);display:none;flex-direction:column;z-index:20}
+#viewer.open{display:flex}
+#viewer .vbar{display:flex;align-items:center;gap:12px;padding:10px 14px;background:#fff;border-bottom:1px solid var(--rule)}
+#viewer .vbar span{font-weight:600;font-size:15px;margin-right:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#viewer .vbar small{color:var(--grey);font-size:12px;white-space:nowrap}
+#frame{flex:1;width:100%;border:0;background:#fff}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <div class="eyebrow">HART Studio</div>
+    <h1>The HART Universe</h1>
+    <p>Pick your character, then step into any world.</p>
+  </div>
+  <label class="picker">Your character
+    <select id="charSelect"></select>
+  </label>
+</header>
+
+<div id="mapScroll"><div id="map"></div></div>
+
+<div id="viewer" aria-modal="true" role="dialog">
+  <div class="vbar">
+    <button class="btn ghost" id="backBtn">&larr; Back to the map</button>
+    <span id="vtitle"></span>
+    <small id="vchar"></small>
+  </div>
+  <!-- Worlds are built by other people, so they run in a sandbox: scripts allowed, nothing else. -->
+  <iframe id="frame" title="World" sandbox="allow-scripts" referrerpolicy="no-referrer"></iframe>
+</div>
+
+<script>
+const PARTS = ["head","body","armL","armR","legL","legR"];
+const CHAR_KEY = "hartUniverse.character";
+const SAVED_KEY = "hartCommonRoom.chars.v1"; // characters people add in the Common Room (this browser only)
+
+const mapEl = document.getElementById("map");
+const scrollEl = document.getElementById("mapScroll");
+const select = document.getElementById("charSelect");
+const frame = document.getElementById("frame");
+const viewer = document.getElementById("viewer");
+let characters = [];
+let worlds = [];
+let current = null;
+
+function okCharacter(d){
+  if(!d || typeof d.name !== "string" || !d.parts) return false;
+  return PARTS.every(p => d.parts[p] && typeof d.parts[p].src === "string" && /^data:image\/(png|svg\+xml|webp|gif|jpeg);base64,/.test(d.parts[p].src) && Array.isArray(d.parts[p].pivot));
+}
+function savedCharacters(){
+  try { return (JSON.parse(localStorage.getItem(SAVED_KEY)) || []).filter(okCharacter); } catch(e){ return []; }
+}
+
+function fillPicker(shared){
+  const mine = savedCharacters();
+  characters = [...shared, ...mine];
+  select.innerHTML = "";
+  characters.forEach((c, i) => {
+    const o = document.createElement("option");
+    o.value = i;
+    o.textContent = c.name + (i >= shared.length ? " (yours)" : "");
+    select.appendChild(o);
+  });
+  let want = null;
+  try { want = localStorage.getItem(CHAR_KEY); } catch(e){}
+  const idx = characters.findIndex(c => c.name === want);
+  select.value = String(idx >= 0 ? idx : 0);
+}
+select.addEventListener("change", () => {
+  try { localStorage.setItem(CHAR_KEY, characters[select.value].name); } catch(e){}
+});
+
+function node(tag, cls, icon, title, sub){
+  const el = document.createElement(tag);
+  el.className = "node " + cls;
+  const d = document.createElement("div"); d.className = "disc"; d.textContent = icon;
+  const b = document.createElement("b"); b.textContent = title;
+  el.append(d, b);
+  if(sub){ const s = document.createElement("small"); s.textContent = sub; el.appendChild(s); }
+  return el;
+}
+
+// Worlds are placed in rings around the Common Room. Ring 1 holds up to 6, ring 2 up to 12, and so on.
+function layout(){
+  mapEl.innerHTML = "";
+  const rings = [];
+  let left = worlds.slice(), k = 1;
+  while(left.length){ rings.push(left.splice(0, 6*k)); k++; }
+  const radius = k => 190 + 170*(k-1);
+  const maxR = rings.length ? radius(rings.length) : 0;
+  const size = Math.max(420, 2*(maxR + 100));
+  mapEl.style.width = mapEl.style.height = size + "px";
+  const cx = size/2, cy = size/2;
+
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("width", size); svg.setAttribute("height", size);
+  rings.forEach((_, i) => {
+    const c = document.createElementNS(ns, "circle");
+    c.setAttribute("cx", cx); c.setAttribute("cy", cy); c.setAttribute("r", radius(i+1));
+    c.setAttribute("fill", "none"); c.setAttribute("stroke", "#C8DEF0"); c.setAttribute("stroke-width", "2"); c.setAttribute("stroke-dasharray", "2 10"); c.setAttribute("stroke-linecap", "round");
+    svg.appendChild(c);
+  });
+  mapEl.appendChild(svg);
+
+  const home = node("a", "home", "🏠", "The Common Room", "Meet everyone's characters");
+  home.href = "common-room/";
+  home.style.left = cx + "px"; home.style.top = cy + "px";
+  mapEl.appendChild(home);
+
+  rings.forEach((ring, i) => {
+    ring.forEach((w, j) => {
+      const angle = -Math.PI/2 + i*0.55 + (2*Math.PI*j)/ring.length;
+      const n = node("button", "world", w.icon, w.name, w.description);
+      n.type = "button";
+      n.style.left = (cx + Math.cos(angle)*radius(i+1)) + "px";
+      n.style.top = (cy + Math.sin(angle)*radius(i+1)) + "px";
+      n.addEventListener("click", () => openWorld(w));
+      mapEl.appendChild(n);
+    });
+  });
+
+  // Start with the Common Room in the middle of the screen.
+  requestAnimationFrame(() => {
+    scrollEl.scrollLeft = Math.max(0, cx - scrollEl.clientWidth/2);
+    scrollEl.scrollTop = Math.max(0, cy - scrollEl.clientHeight/2);
+  });
+}
+
+function sendCharacter(){
+  if(!current) return;
+  const c = characters[select.value];
+  if(c && frame.contentWindow) frame.contentWindow.postMessage({ type:"hart-character", character:c }, "*");
+}
+function openWorld(w){
+  current = w;
+  document.getElementById("vtitle").textContent = w.icon + " " + w.name;
+  const c = characters[select.value];
+  document.getElementById("vchar").textContent = c ? "Playing as " + c.name : "";
+  viewer.classList.add("open");
+  frame.src = w.path;
+}
+frame.addEventListener("load", () => {
+  if(!current) return;
+  sendCharacter();
+  setTimeout(sendCharacter, 250); // in case the world sets up its listener a moment late
+  setTimeout(sendCharacter, 800);
+});
+document.getElementById("backBtn").addEventListener("click", () => {
+  viewer.classList.remove("open");
+  current = null;
+  frame.src = "about:blank";
+});
+
+fetch("manifest.json")
+  .then(r => r.ok ? r.json() : Promise.reject())
+  .then(m => {
+    worlds = m.worlds || [];
+    fillPicker((m.characters || []).filter(okCharacter));
+    layout();
+  })
+  .catch(() => {
+    fillPicker([]);
+    mapEl.innerHTML = '<div class="empty"><b>The map needs its manifest.</b><br>Run <code>npm run dev</code> in the repo and open the address it prints. (Opening index.html directly won\'t work.)</div>';
+  });
+</script>
+</body>
+</html>
