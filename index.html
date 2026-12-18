@@ -19,8 +19,12 @@ h1{font-family:"DM Serif Display",Georgia,serif;font-weight:400;margin:0}
 header{padding:18px 20px 10px;display:flex;flex-wrap:wrap;gap:10px 20px;align-items:flex-end;justify-content:space-between}
 header h1{font-size:clamp(28px,6vw,42px);line-height:1.1}
 header p{margin:4px 0 0;color:var(--grey);font-size:14px}
-.picker{display:flex;flex-direction:column;gap:3px;font-size:12px;font-weight:600;color:var(--grey)}
-.picker select{font:500 14px "DM Sans",sans-serif;padding:8px 10px;border-radius:10px;border:1.5px solid var(--rule);background:#fff;color:var(--ink);min-width:170px}
+.chip{display:flex;align-items:center;gap:10px;background:#fff;border:1.5px solid var(--rule);border-radius:16px;padding:6px 14px 6px 10px;text-decoration:none;color:var(--ink)}
+.chip:hover,.chip:focus-visible{border-color:var(--deep)}
+.chip .face{width:40px;height:36px;display:flex;align-items:center;justify-content:center;font-size:22px}
+.chip .face img{max-width:40px;max-height:36px}
+.chip b{display:block;font-size:14px;line-height:1.2}
+.chip small{display:block;font-size:11.5px;color:var(--grey);line-height:1.3}
 
 #mapScroll{flex:1;min-height:0;overflow:auto;position:relative;-webkit-overflow-scrolling:touch}
 #map{position:relative;margin:0 auto}
@@ -50,11 +54,12 @@ header p{margin:4px 0 0;color:var(--grey);font-size:14px}
   <div>
     <div class="eyebrow">HART Studio</div>
     <h1>The HART Universe</h1>
-    <p>Pick your character, then step into any world.</p>
+    <p>Pick your character in the Common Room, then step into any world.</p>
   </div>
-  <label class="picker">Your character
-    <select id="charSelect"></select>
-  </label>
+  <a class="chip" id="playing" href="common-room/">
+    <span class="face" id="playingFace"></span>
+    <span><b id="playingName"></b><small id="playingHint"></small></span>
+  </a>
 </header>
 
 <div id="mapScroll"><div id="map"></div></div>
@@ -76,10 +81,10 @@ const SAVED_KEY = "hartCommonRoom.chars.v1"; // characters people add in the Com
 
 const mapEl = document.getElementById("map");
 const scrollEl = document.getElementById("mapScroll");
-const select = document.getElementById("charSelect");
 const frame = document.getElementById("frame");
 const viewer = document.getElementById("viewer");
 let characters = [];
+let chosen = null;   // the character picked in the Common Room
 let worlds = [];
 let current = null;
 
@@ -91,24 +96,26 @@ function savedCharacters(){
   try { return (JSON.parse(localStorage.getItem(SAVED_KEY)) || []).filter(okCharacter); } catch(e){ return []; }
 }
 
+// Your character is chosen in the Common Room. Here we only read that choice back.
 function fillPicker(shared){
-  const mine = savedCharacters();
-  characters = [...shared, ...mine];
-  select.innerHTML = "";
-  characters.forEach((c, i) => {
-    const o = document.createElement("option");
-    o.value = i;
-    o.textContent = c.name + (i >= shared.length ? " (yours)" : "");
-    select.appendChild(o);
-  });
+  characters = [...shared, ...savedCharacters()];
   let want = null;
   try { want = localStorage.getItem(CHAR_KEY); } catch(e){}
-  const idx = characters.findIndex(c => c.name === want);
-  select.value = String(idx >= 0 ? idx : 0);
+  chosen = characters.find(c => c.name === want) || null;
+  const face = document.getElementById("playingFace"), name = document.getElementById("playingName"), hint = document.getElementById("playingHint");
+  face.textContent = "";
+  if(chosen){
+    const img = document.createElement("img"); img.src = chosen.parts.head.src; img.alt = "";
+    face.appendChild(img);
+    name.textContent = "Playing as " + chosen.name;
+    hint.textContent = "Change in the Common Room";
+  } else {
+    face.textContent = "🏠";
+    name.textContent = "Pick your character";
+    hint.textContent = "Choose one in the Common Room";
+  }
 }
-select.addEventListener("change", () => {
-  try { localStorage.setItem(CHAR_KEY, characters[select.value].name); } catch(e){}
-});
+addEventListener("pageshow", e => { if(e.persisted) location.reload(); });
 
 function node(tag, cls, icon, title, sub){
   const el = document.createElement(tag);
@@ -188,14 +195,12 @@ function layout(){
 
 function sendCharacter(){
   if(!current) return;
-  const c = characters[select.value];
-  if(c && frame.contentWindow) frame.contentWindow.postMessage({ type:"hart-character", character:c }, "*");
+  if(chosen && frame.contentWindow) frame.contentWindow.postMessage({ type:"hart-character", character:chosen }, "*");
 }
 function openWorld(w){
   current = w;
   document.getElementById("vtitle").textContent = w.icon + " " + w.name;
-  const c = characters[select.value];
-  document.getElementById("vchar").textContent = c ? "Playing as " + c.name : "";
+  document.getElementById("vchar").textContent = chosen ? "Playing as " + chosen.name : "";
   viewer.classList.add("open");
   frame.src = w.path;
 }
