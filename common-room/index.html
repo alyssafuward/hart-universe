@@ -39,6 +39,23 @@ header p{margin:0;color:var(--grey);max-width:560px}
 </header>
 
 <style>
+.pickrow{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:0 0 12px}
+.pickrow .playing{font-size:14px;color:var(--grey)}
+.pickrow .playing b{color:var(--ink)}
+[hidden]{display:none!important}
+.overlay{position:fixed;inset:0;background:rgba(20,40,60,.4);display:flex;align-items:center;justify-content:center;z-index:100;padding:12px}
+.panel{background:#fff;border-radius:20px;width:min(560px,100%);max-height:84vh;display:flex;flex-direction:column;padding:14px;box-shadow:0 12px 40px rgba(0,0,0,.25)}
+.panel .top{display:flex;gap:8px;align-items:center;margin-bottom:10px}
+.panel .top input{flex:1}
+.panel .list{overflow:auto;-webkit-overflow-scrolling:touch}
+.panel h3{font:600 12px "DM Sans",sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--deep);margin:12px 0 6px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:8px}
+.tile{background:var(--pale);border:1.5px solid var(--rule);border-radius:14px;padding:8px 4px 6px;cursor:pointer;font:600 12px "DM Sans",sans-serif;color:var(--ink);text-align:center}
+.tile:hover,.tile:focus-visible{border-color:var(--deep)}
+.tile .f{height:40px;display:flex;align-items:center;justify-content:center}
+.tile .f img{max-width:44px;max-height:40px}
+.tile small{display:block;font-weight:500;color:var(--deep);font-size:10.5px;min-height:13px}
+.panel .none{color:var(--grey);font-size:14px;padding:12px 4px}
 .room{position:relative;height:380px;border-radius:22px;overflow:hidden;background:#EAF4FC;border:1px solid var(--rule);user-select:none;-webkit-user-select:none;touch-action:manipulation}
 .room .wall{position:absolute;inset:0 0 42% 0;background:var(--pale)}
 .room .floor{position:absolute;left:0;right:0;bottom:0;height:42%;background:var(--mid)}
@@ -60,6 +77,10 @@ header p{margin:0;color:var(--grey);max-width:560px}
 .hint{font-size:12.5px;color:var(--grey);margin:4px 0 0}
 </style>
 <section class="wrap">
+  <div class="pickrow">
+    <button class="btn" id="chooseBtn" type="button">Choose a character</button>
+    <span class="playing" id="playingNow"></span>
+  </div>
   <div class="room" id="room" aria-label="The Common Room">
     <div class="wall"></div><div class="floor"></div><div class="rug"></div>
     <div class="board"><b>2026 in the room</b>Everyone who adds a character shows up here.</div>
@@ -70,6 +91,16 @@ header p{margin:0;color:var(--grey);max-width:560px}
   </div>
   <p class="hint">With someone picked: tap the floor to send them there, or use the keys shown on each button.</p>
 </section>
+
+<div class="overlay" id="overlay" hidden>
+  <div class="panel" role="dialog" aria-label="Choose a character">
+    <div class="top">
+      <input type="text" id="pickSearch" placeholder="Search by name" autocomplete="off">
+      <button class="btn ghost" id="pickClose" type="button">Close</button>
+    </div>
+    <div class="list" id="pickList"></div>
+  </div>
+</div>
 
 <style>
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px;margin:28px auto 0}
@@ -300,6 +331,38 @@ function renderButtons(){
   all.textContent = "Everyone celebrate 🎉";
   all.onclick = () => chars.forEach((c,i) => setTimeout(() => play(c,"celebrate"), i*90));
   bar.appendChild(all);
+  if(selected){
+    const isChosen = chosenName() === selected.def.name;
+    const pl = document.createElement("button");
+    pl.className = isChosen ? "btn ghost" : "btn";
+    pl.textContent = isChosen ? "\u2713 Playing as " + selected.def.name : "Play as " + selected.def.name + " in the worlds";
+    pl.onclick = () => { setChosen(selected.def.name); renderButtons(); };
+    bar.appendChild(pl);
+  }
+  // Characters saved on this device (not the shared ones) can be removed from this device.
+  if(selected && selected.saved){
+    const rm = document.createElement("button");
+    rm.className = "btn ghost";
+    rm.textContent = "Remove from this device";
+    let armed = null;
+    rm.onclick = () => {
+      if(!armed){
+        rm.textContent = "Tap again to remove";
+        armed = setTimeout(() => { armed = null; rm.textContent = "Remove from this device"; }, 3000);
+        return;
+      }
+      clearTimeout(armed);
+      const c = selected;
+      removeSaved(c.def);
+      c.el.remove();
+      chars.splice(chars.indexOf(c), 1);
+      selected = null;
+      document.getElementById("who").textContent = "Tap a character to pick them.";
+      updatePlayingNow();
+      renderButtons();
+    };
+    bar.appendChild(rm);
+  }
 }
 document.addEventListener("keydown", e => {
   if(!selected || /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
@@ -330,13 +393,33 @@ HART.registerAbility({ name:"fly", label:"Fly", key:"f", duration:3200, pausesWa
 
 // ---------- Saving (this browser only) ----------
 const KEY = "hartCommonRoom.chars.v1";
+const CHAR_KEY = "hartUniverse.character";   // which character the map sends into the worlds
+function chosenName(){ try { return localStorage.getItem(CHAR_KEY); } catch(e){ return null; } }
+function setChosen(name){ try { localStorage.setItem(CHAR_KEY, name); } catch(e){} updatePlayingNow(); }
+function updatePlayingNow(){
+  const el = document.getElementById("playingNow"), name = chosenName();
+  el.textContent = "";
+  if(name && chars.some(c => c.def.name === name)){
+    el.append("In the worlds you play as ");
+    const b = document.createElement("b"); b.textContent = name; el.appendChild(b);
+  } else {
+    el.textContent = "Pick a character, then choose \u201cPlay as\u201d to use them in the worlds.";
+  }
+}
 function loadSaved(){ try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch(e){ return []; } }
+function removeSaved(def){
+  try {
+    const s = loadSaved(), i = s.findIndex(x => JSON.stringify(x) === JSON.stringify(def));
+    if(i >= 0){ s.splice(i,1); localStorage.setItem(KEY, JSON.stringify(s)); }
+    return true;
+  } catch(e){ return false; }
+}
 function save(def){ try { const s = loadSaved(); s.push(def); localStorage.setItem(KEY, JSON.stringify(s)); return true; } catch(e){ return false; } }
 
 function addAndSave(def, msgEl){
   const err = validate(def);
   if(err){ msgEl.className = "msg err"; msgEl.textContent = err; return false; }
-  const c = addCharacter(def); select(c);
+  const c = addCharacter(def); c.saved = true; select(c);
   const kept = save(def);
   msgEl.className = "msg ok";
   msgEl.textContent = `${def.name} joined the room!` + (kept ? "" : " (Couldn't save it in this browser, so it'll be gone on reload.)");
@@ -427,6 +510,45 @@ document.querySelectorAll("[data-copy]").forEach(btn => btn.addEventListener("cl
   setTimeout(() => btn.textContent = label, 1600);
 }));
 
+// ---------- Choose a character (search panel) ----------
+const overlay = document.getElementById("overlay"), pickList = document.getElementById("pickList"), pickSearch = document.getElementById("pickSearch");
+function tile(c){
+  const t = document.createElement("button");
+  t.type = "button"; t.className = "tile";
+  const f = document.createElement("div"); f.className = "f";
+  const img = document.createElement("img"); img.src = c.def.parts.head.src; img.alt = "";
+  f.appendChild(img);
+  const n = document.createElement("div"); n.textContent = c.def.name;
+  const s = document.createElement("small"); s.textContent = chosenName() === c.def.name ? "playing" : "";
+  t.append(f, n, s);
+  t.onclick = () => { closePicker(); select(c); room.scrollIntoView({behavior:"smooth", block:"center"}); };
+  return t;
+}
+function renderPicker(){
+  const q = pickSearch.value.trim().toLowerCase();
+  const match = c => !q || c.def.name.toLowerCase().includes(q);
+  const sort = (a,b) => a.def.name.localeCompare(b.def.name);
+  const groups = [["Yours, on this device", chars.filter(c => c.saved && match(c)).sort(sort)], ["Everyone", chars.filter(c => !c.saved && match(c)).sort(sort)]];
+  pickList.textContent = "";
+  let any = false;
+  groups.forEach(([title, list]) => {
+    if(!list.length) return;
+    any = true;
+    const h = document.createElement("h3"); h.textContent = title; pickList.appendChild(h);
+    const g = document.createElement("div"); g.className = "tiles";
+    list.forEach(c => g.appendChild(tile(c)));
+    pickList.appendChild(g);
+  });
+  if(!any){ const d = document.createElement("div"); d.className = "none"; d.textContent = "No one by that name."; pickList.appendChild(d); }
+}
+function openPicker(){ pickSearch.value = ""; renderPicker(); overlay.hidden = false; }
+function closePicker(){ overlay.hidden = true; }
+document.getElementById("chooseBtn").onclick = openPicker;
+document.getElementById("pickClose").onclick = closePicker;
+pickSearch.addEventListener("input", renderPicker);
+overlay.addEventListener("click", e => { if(e.target === overlay) closePicker(); });
+document.addEventListener("keydown", e => { if(e.key === "Escape" && !overlay.hidden) closePicker(); });
+
 // ---------- Start ----------
 // Everyone's characters come from the shared manifest (built from the characters/ folder).
 // If it can't be loaded (for example the file was opened directly), fall back to the samples.
@@ -436,7 +558,8 @@ fetch("../manifest.json")
   .catch(() => [])
   .then(shared => {
     (shared.length ? shared : SAMPLES).forEach(addCharacter);
-    loadSaved().forEach(d => { if(!validate(d)) addCharacter(d); });
+    loadSaved().forEach(d => { if(!validate(d)) addCharacter(d).saved = true; });
+    updatePlayingNow();
   });
 requestAnimationFrame(tick);
 </script>
