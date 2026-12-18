@@ -22,3 +22,9 @@ Read `README.md` for the world contract (folder layout, `world.json`, how the ch
 ## When someone wants to add a character
 
 Add one file to `characters/` named after the character, in the six-part format shown in `README.md` and `characters/sunny.json`. Keep it under 100 KB.
+
+## Safety is built into the repo (don't weaken it)
+
+- Never edit `_headers`, `scripts/build.js`, `scripts/pr-guard.js`, `.github/`, or `wrangler.jsonc` in a world or character PR, and never loosen the rules in them to make something work. If a world needs a blocked capability, change the world.
+- A world PR changes exactly one folder under `worlds/`. A character PR adds files under `characters/`. Nothing else.
+- `npm run dev` applies the real security headers. Fix any console errors it shows for your world.

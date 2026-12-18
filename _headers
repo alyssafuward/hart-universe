@@ -1,0 +1,14 @@
+# Security headers. The browser enforces these, so they hold no matter who wrote a world
+# or which AI helped. Changes to this file need the owner's review (see .github/CODEOWNERS).
+
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=()
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'
+
+# Worlds are written by other people. They may run scripts and show things,
+# but cannot talk to the network, submit forms, or load anything from outside.
+# "sandbox" applies even if someone opens a world's address directly, not only inside the map.
+/worlds/*
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' data:; font-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'; sandbox allow-scripts

@@ -1,0 +1,10 @@
+# GitHub requires the owner's review for any file matched here, once the branch rule
+# "Require review from Code Owners" is switched on for main.
+# Everything is owner-reviewed by default, including the build script, the security
+# headers, the map, the Common Room and this file itself.
+*              @alyssafuward
+
+# A contributor's own world or character is the only thing a normal PR should touch.
+# These two lines turn the owner-review requirement off for those folders only.
+/worlds/
+/characters/

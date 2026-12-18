@@ -22,8 +22,29 @@ const readJSON = (file) => {
 };
 const dirSize = (dir) => fs.readdirSync(dir, { withFileTypes: true }).reduce((sum, e) => {
   const p = path.join(dir, e.name);
-  return sum + (e.isDirectory() ? dirSize(p) : fs.statSync(p).size);
+  return sum + (e.isDirectory() ? dirSize(p) : fs.lstatSync(p).size);
 }, 0);
+
+// Worlds may only contain plain files of these kinds. Nothing else is copied into the site.
+const WORLD_EXT = new Set([".html", ".css", ".js", ".json", ".svg", ".png", ".webp", ".jpg", ".jpeg", ".gif", ".mp3", ".ogg", ".wav", ".txt", ".md"]);
+const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+// Copies one world into dist, skipping symlinks, hidden files, odd names and file types we don't allow.
+function copyWorld(src, dest, where, depth = 0) {
+  fs.mkdirSync(dest, { recursive: true });
+  for (const e of fs.readdirSync(src, { withFileTypes: true })) {
+    const from = path.join(src, e.name), to = path.join(dest, e.name), label = `${where}/${e.name}`;
+    if (!SAFE_NAME.test(e.name)) { flag(`${label}: file name not allowed (letters, numbers, dot, dash, underscore only), not copied`); continue; }
+    const st = fs.lstatSync(from);
+    if (st.isSymbolicLink()) { flag(`${label}: links are not allowed, not copied`); continue; }
+    if (st.isDirectory()) {
+      if (depth >= 3) { flag(`${label}: folders nested too deep, not copied`); continue; }
+      copyWorld(from, to, label, depth + 1);
+    } else if (st.isFile()) {
+      if (!WORLD_EXT.has(path.extname(e.name).toLowerCase())) { flag(`${label}: file type not allowed, not copied`); continue; }
+      fs.copyFileSync(from, to);
+    }
+  }
+}
 
 // ---------- characters ----------
 function checkCharacter(d) {
@@ -33,11 +54,23 @@ function checkCharacter(d) {
   for (const p of PARTS) {
     const q = d.parts[p];
     if (!q) return `missing part "${p}"`;
-    if (typeof q.src !== "string" || !/^data:image\/(png|svg\+xml|webp|gif|jpeg);base64,/.test(q.src)) return `part "${p}" needs a base64 image data URI`;
+    if (typeof q.src !== "string" || !DATA_URI.test(q.src)) return `part "${p}" needs a base64 image data URI`;
+    if (q.src.length > 120 * 1024) return `part "${p}" image is too big`;
     for (const k of ["x", "y", "w", "h"]) if (typeof q[k] !== "number" || q[k] < -20 || q[k] > 120) return `part "${p}" has a bad "${k}"`;
     if (!Array.isArray(q.pivot) || q.pivot.length !== 2 || q.pivot.some((n) => typeof n !== "number")) return `part "${p}" needs a pivot like [4, 2]`;
   }
   return null;
+}
+
+// Rebuild each character from known fields only, so nothing extra rides along into the site.
+const DATA_URI = /^data:image\/(png|svg\+xml|webp|gif|jpeg);base64,[A-Za-z0-9+\/=]+$/;
+function cleanCharacter(d) {
+  const out = { name: d.name.trim(), version: 1, parts: {} };
+  for (const p of PARTS) {
+    const q = d.parts[p];
+    out.parts[p] = { x: q.x, y: q.y, w: q.w, h: q.h, pivot: [q.pivot[0], q.pivot[1]], src: q.src };
+  }
+  return out;
 }
 
 const characters = [];
@@ -50,7 +83,7 @@ if (fs.existsSync(charDir)) {
     const data = readJSON(full);
     const err = checkCharacter(data);
     if (err) { flag(`${where}: ${err}, skipped`); continue; }
-    characters.push(data);
+    characters.push(cleanCharacter(data));
   }
 }
 
@@ -74,7 +107,8 @@ if (fs.existsSync(worldRoot)) {
     if (typeof meta.description !== "string" || !meta.description.trim() || meta.description.length > 140) { flag(`${where}: world.json needs a "description" of 1-140 characters, skipped`); continue; }
     if (dirSize(dir) > MAX_BYTES) { flag(`${where}: folder is over 300 KB, skipped`); continue; }
 
-    // Safety lint: flagged, not skipped. Worlds run in a sandbox either way.
+    // Courtesy lint to help builders catch mistakes early. It is easy to get around, so it is NOT the protection.
+    // The real protection is the browser sandbox plus the rules in _headers, which block network access.
     const html = fs.readFileSync(path.join(dir, "index.html"), "utf8");
     if (/https?:\/\/(?!www\.w3\.org)/i.test(html)) flag(`${where}: mentions an external URL. Worlds should not load anything from outside.`);
     if (/\beval\s*\(|new\s+Function|\.innerHTML\s*=|document\.cookie|localStorage|sessionStorage|fetch\s*\(|XMLHttpRequest/.test(html)) flag(`${where}: uses eval, innerHTML, storage or network calls. Please remove them.`);
@@ -97,8 +131,15 @@ fs.mkdirSync(dist, { recursive: true });
 fs.copyFileSync(path.join(root, "index.html"), path.join(dist, "index.html"));
 fs.cpSync(path.join(root, "common-room"), path.join(dist, "common-room"), { recursive: true });
 for (const id of validWorldDirs) {
-  fs.cpSync(path.join(worldRoot, id), path.join(dist, "worlds", id), { recursive: true });
+  copyWorld(path.join(worldRoot, id), path.join(dist, "worlds", id), `worlds/${id}`);
 }
+
+// Security headers (served by Cloudflare). The build fails in strict mode if the key protections go missing.
+const headersFile = path.join(root, "_headers");
+const headers = fs.existsSync(headersFile) ? fs.readFileSync(headersFile, "utf8") : "";
+const needed = ["/worlds/*", "connect-src 'none'", "sandbox allow-scripts", "frame-ancestors 'self'"];
+for (const n of needed) if (!headers.includes(n)) flag(`_headers is missing "${n}". The security headers must stay in place.`);
+if (headers) fs.writeFileSync(path.join(dist, "_headers"), headers);
 fs.writeFileSync(path.join(dist, "manifest.json"), JSON.stringify({ built: new Date().toISOString(), characters, worlds }));
 
 console.log(`Built dist/: ${characters.length} character(s), ${worlds.length} world(s).`);

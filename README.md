@@ -71,6 +71,15 @@ If no character arrives within one second, show a simple placeholder so your wor
 - No `eval`, no `innerHTML`, no storage or cookies, and don't collect anything about the player.
 - Worlds run in a sandbox on the map, so some of these would fail anyway.
 - Only add your own folder. Don't edit other people's worlds or the shared files in a world PR.
+- Files in a world: `.html .css .js .json .svg .png .webp .jpg .gif .mp3 .ogg .wav .txt .md`, with plain names (letters, numbers, dot, dash, underscore). Anything else is left out of the site.
+
+### These rules are enforced, not just suggested
+
+The build script's checks are a friendly early warning. The real protection is in the repo and the browser, and it doesn't depend on anyone's AI behaving:
+
+- `_headers` tells the browser to block every network request from a world, block forms, and sandbox the page even when someone opens its address directly. `npm run dev` applies the same headers on your computer, so a world that breaks a rule shows errors in the browser console.
+- `scripts/build.js` only copies plain files of the allowed types and rebuilds each character from known fields.
+- `.github/CODEOWNERS` and the PR guard check mean a pull request that changes anything beyond one world folder or character file is flagged and needs the owner's review. Please keep world and character pull requests to their own files.
 
 ## Add a character
 
@@ -80,9 +89,10 @@ Add one JSON file to `characters/`, named after the character (`sunny.json`). Th
 
 `npm run build` reads `characters/` and `worlds/`, checks them, and writes a `dist/` folder with a `manifest.json` listing everything. The map and the Common Room read that manifest, so adding a folder is all it takes to join the universe. Worlds with a missing or invalid `world.json` are skipped, and the build says why.
 
-### Hosting on Cloudflare Pages
+### Hosting on Cloudflare
 
-- Build command: `node scripts/build.js`
-- Build output directory: `dist`
+- Build command: `npm run build`
+- Deploy command: `npx wrangler deploy` (preview command: `npx wrangler preview`)
+- The built site, including the `_headers` file, is in `dist`
 
 Every merged PR redeploys the site.
