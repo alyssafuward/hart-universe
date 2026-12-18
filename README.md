@@ -71,6 +71,7 @@ If no character arrives within one second, show a simple placeholder so your wor
 - No `eval`, no `innerHTML`, no storage or cookies, and don't collect anything about the player.
 - Worlds run in a sandbox on the map, so some of these would fail anyway.
 - Only add your own folder. Don't edit other people's worlds or the shared files in a world PR.
+- Put images and sounds inside `index.html` as `data:` URIs (base64). A separate file next to `index.html` may be blocked by some browsers, notably Safari on iPhone, under the security rules below.
 - Files in a world: `.html .css .js .json .svg .png .webp .jpg .gif .mp3 .ogg .wav .txt .md`, with plain names (letters, numbers, dot, dash, underscore). Anything else is left out of the site.
 
 ### These rules are enforced, not just suggested
