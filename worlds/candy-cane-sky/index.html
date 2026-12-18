@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Candy Cane Sky</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#150d2e;font-family:system-ui,sans-serif;touch-action:none;-webkit-user-select:none;user-select:none}
+  #world{position:fixed;inset:0;overflow:hidden}
+  #scene{position:absolute;left:0;top:0;will-change:transform}
+  #bg{position:absolute;left:0;top:0;width:100%;height:100%;display:block;pointer-events:none}
+
+  /* firelight and candle glow */
+  .glow{position:absolute;border-radius:50%;pointer-events:none;mix-blend-mode:screen;transform:translate(-50%,-50%);aspect-ratio:1;
+    background:radial-gradient(circle,rgba(255,176,70,.65) 0,rgba(255,120,40,0) 65%);animation:flick 2.4s ease-in-out infinite}
+  @keyframes flick{0%,100%{opacity:.55;transform:translate(-50%,-50%) scale(1)}35%{opacity:.9;transform:translate(-50%,-50%) scale(1.08)}65%{opacity:.65;transform:translate(-50%,-50%) scale(.95)}}
+
+  /* twinkling stars */
+  .star{position:absolute;pointer-events:none;color:#fff6d8;font-size:14px;animation:twink 3s ease-in-out infinite;transform:translate(-50%,-50%)}
+  @keyframes twink{0%,100%{opacity:.15;transform:translate(-50%,-50%) scale(.6)}50%{opacity:.95;transform:translate(-50%,-50%) scale(1.1)}}
+
+  /* the launch button */
+  #go{position:absolute;width:5.4%;aspect-ratio:1;border-radius:50%;transform:translate(-50%,-50%);cursor:pointer;border:0;padding:0;
+    background:radial-gradient(circle at 35% 30%,#ffb3c2 0 10%,#ef3f5c 42%,#a3122e 100%);box-shadow:0 0 0 .35vmin #fff3ea,0 4px 0 .35vmin #7d1026,0 0 22px 6px rgba(255,110,140,.75);
+    animation:pulse 1.6s ease-in-out infinite;font:800 clamp(10px,1.7vmin,16px) system-ui,sans-serif;color:#fff;letter-spacing:.08em}
+  #go.press{animation:none;transform:translate(-50%,-34%) scale(.92);box-shadow:0 0 0 .35vmin #fff3ea,0 0 30px 12px rgba(255,200,120,.9)}
+  @keyframes pulse{0%,100%{box-shadow:0 0 0 .35vmin #fff3ea,0 4px 0 .35vmin #7d1026,0 0 14px 3px rgba(255,110,140,.55)}50%{box-shadow:0 0 0 .35vmin #fff3ea,0 4px 0 .35vmin #7d1026,0 0 30px 10px rgba(255,150,170,.95)}}
+
+  /* character */
+  #shade{position:absolute;width:9%;height:1.6%;border-radius:50%;background:rgba(20,5,40,.35);transform:translate(-50%,-50%);pointer-events:none}
+  #me{position:absolute;left:0;top:0;width:64px;height:96px;transform-origin:32px 96px;pointer-events:none}
+  #me .rig{position:absolute;inset:0}
+  #me img{position:absolute}
+  .sp{position:absolute;pointer-events:none;animation:sp .95s ease-out forwards;font-size:20px}
+  @keyframes sp{from{opacity:1;transform:translate(-50%,-50%) scale(1)}to{opacity:0;transform:translate(-50%,-110%) scale(.3)}}
+
+  #hint{position:fixed;left:10px;right:10px;top:8px;z-index:50;text-align:center;font-size:13px;color:#fff;background:rgba(30,12,60,.72);border-radius:999px;padding:6px 14px;pointer-events:none}
+  #land{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:60;display:none;font:700 15px system-ui,sans-serif;color:#fff;background:#d9345a;border:2px solid #fff3ea;border-radius:999px;padding:10px 22px;cursor:pointer}
+  @media (prefers-reduced-motion:reduce){.glow,.star,#go{animation:none}.sp{display:none}}
+</style>
+</head>
+<body>
+<div id="world">
+  <div id="scene">
+    <img id="bg" src="scene.webp" alt="">
+    <div id="fx"></div>
+    <button id="go" type="button" aria-label="Launch up the swirl">GO</button>
+    <div id="shade"></div>
+    <div id="me"><div class="rig"></div></div>
+  </div>
+</div>
+<div id="hint"></div>
+<button id="land" type="button">Land</button>
+
+<script>
+// ---- HART Universe world contract ----
+// The map sends the player's character like this:
+//   { type: "hart-character", character: { name, parts: { head, body, armL, armR, legL, legR } } }
+// Each part: { x, y, w, h, pivot: [px, py], src: "data:image/..." } in a 64 x 96 box.
+// If nothing arrives within one second, we use a simple placeholder so the world can be tested alone.
+
+const ORDER = ["armL","legL","legR","body","armR","head"];
+const world = document.getElementById("world"), scene = document.getElementById("scene");
+const me = document.getElementById("me"), rig = me.querySelector(".rig"), shade = document.getElementById("shade");
+const go = document.getElementById("go"), hint = document.getElementById("hint"), landBtn = document.getElementById("land");
+const fxLayer = document.getElementById("fx");
+const imgs = {};
+let started = false;
+
+function svgUri(w,h,inner){ return "data:image/svg+xml;base64," + btoa('<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'">'+inner+'</svg>'); }
+function placeholder(){
+  const mk = (x,y,w,h,pivot,src) => ({x,y,w,h,pivot,src});
+  return { name:"Visitor", parts:{
+    head:mk(12,0,40,36,[20,34],svgUri(40,36,'<circle cx="20" cy="19" r="16" fill="#f4b9a0"/>')),
+    body:mk(18,32,28,32,[14,2],svgUri(28,32,'<rect width="28" height="32" rx="11" fill="#1f6fa8"/>')),
+    armL:mk(11,35,8,24,[4,2],svgUri(8,24,'<rect x="1" width="6" height="24" rx="3" fill="#1f6fa8"/>')),
+    armR:mk(45,35,8,24,[4,2],svgUri(8,24,'<rect x="1" width="6" height="24" rx="3" fill="#1f6fa8"/>')),
+    legL:mk(21,62,10,26,[5,2],svgUri(10,26,'<rect x="1" width="8" height="26" rx="4" fill="#444"/>')),
+    legR:mk(33,62,10,26,[5,2],svgUri(10,26,'<rect x="1" width="8" height="26" rx="4" fill="#444"/>'))
+  }};
+}
+function start(character){
+  if(started) return;
+  started = true;
+  ORDER.forEach(p => {
+    const q = character.parts[p], img = document.createElement("img");
+    img.src = q.src; img.alt = "";
+    img.style.cssText = "left:"+q.x+"px;top:"+q.y+"px;width:"+q.w+"px;height:"+q.h+"px;transform-origin:"+q.pivot[0]+"px "+q.pivot[1]+"px";
+    rig.appendChild(img); imgs[p] = img;
+  });
+}
+window.addEventListener("message", (e) => {
+  if(e.data && e.data.type === "hart-character" && e.data.character && e.data.character.parts) start(e.data.character);
+});
+setTimeout(() => start(placeholder()), 1000);
+
+// ---- Scene layout ----
+// The painting is 16:9. It fills the screen (cropped if needed) and the camera follows the character.
+// Everything below is measured as a fraction of the painting, so it works at any size.
+const SW = 1280, SH = 720;
+let S = 1, W = SW, H = SH, VW = 0, VH = 0, cs = 1;
+
+const SPOTS = {
+  button: [0.405, 0.945],          // the red button at the bottom of the swirl
+  press:  [0.385, 0.94],           // where the character stands to press it
+  chair:  [0.105, 0.91],           // feet position when sitting in the armchair
+  band:   { x0:0.03, x1:0.97, y0:0.905, y1:0.975 }   // where walking is allowed
+};
+// The orange ribbon, from the button up to where it curls into the sky.
+const PATH = [[0.40,0.925],[0.46,0.905],[0.54,0.865],[0.62,0.825],[0.70,0.79],[0.78,0.74],[0.84,0.685],[0.875,0.63],[0.885,0.58],[0.86,0.535],[0.80,0.505]];
+const SKY = { x0:0.30, x1:0.95, y0:0.30, y1:0.62 };   // feet position, so the head stays on screen
+
+function layout(){
+  const oldW = W, oldH = H;
+  VW = innerWidth; VH = innerHeight;
+  S = Math.max(VW/SW, VH/SH); W = SW*S; H = SH*S;
+  scene.style.width = W+"px"; scene.style.height = H+"px";
+  cs = H*0.19/96;
+  const k = [["x",W/oldW],["y",H/oldH],["tx",W/oldW],["ty",H/oldH],["sx",W/oldW],["sy",H/oldH],["camX",W/oldW],["camY",H/oldH]];
+  k.forEach(([key,f]) => { if(st[key] != null) st[key] *= f; });
+}
+addEventListener("resize", layout);
+
+// ---- Decorations: glows, stars, button ----
+function el(tag, cls){ const e = document.createElement(tag); if(cls) e.className = cls; return e; }
+[[0.265,0.80,0.20],[0.15,0.53,0.07],[0.28,0.58,0.07],[0.19,0.93,0.08],[0.235,0.90,0.07]].forEach(([x,y,w],i) => {
+  const g = el("div","glow"); g.style.cssText = "left:"+x*100+"%;top:"+y*100+"%;width:"+w*100+"%;animation-delay:"+(i*0.5)+"s";
+  fxLayer.appendChild(g);
+});
+for(let i = 0; i < 22; i++){
+  const s = el("div","star"); s.textContent = i % 3 ? "\u2726" : "\u2727";
+  s.style.cssText = "left:"+(30 + Math.random()*66)+"%;top:"+(4 + Math.random()*50)+"%;font-size:"+(9 + Math.random()*10)+"px;animation-delay:"+(Math.random()*3)+"s;animation-duration:"+(2.4 + Math.random()*2.4)+"s";
+  fxLayer.appendChild(s);
+}
+go.style.left = SPOTS.button[0]*100 + "%"; go.style.top = SPOTS.button[1]*100 + "%";
+
+// ---- State ----
+const st = { x:0, y:0, tx:null, ty:null, onArrive:null, facing:1, mode:"walk", phase:0, t:0, u:0, vx:0, vy:0,
+             sx:0, sy:0, wait:0, skyT:0, camX:0, camY:0, ax:0, ay:0, lastSpark:0, ang:0 };
+const spd = () => H*0.19*1.6;   // walking speed: about 1.6 body heights per second
+const fx = v => v*W, fy = v => v*H;
+
+// path helpers (measured in pixels)
+function pathPoints(){ return PATH.map(p => [fx(p[0]), fy(p[1])]); }
+function pathLength(pts){ let L = 0; for(let i = 1; i < pts.length; i++) L += Math.hypot(pts[i][0]-pts[i-1][0], pts[i][1]-pts[i-1][1]); return L; }
+function pathAt(pts, s){
+  let left = Math.max(0, s);
+  for(let i = 1; i < pts.length; i++){
+    const a = pts[i-1], b = pts[i], seg = Math.hypot(b[0]-a[0], b[1]-a[1]);
+    if(left <= seg || i === pts.length-1){ const f = seg ? Math.min(1, left/seg) : 0; return { x:a[0]+(b[0]-a[0])*f, y:a[1]+(b[1]-a[1])*f, dx:b[0]-a[0], dy:b[1]-a[1] }; }
+    left -= seg;
+  }
+}
+
+function setMode(m){
+  st.mode = m;
+  const text = {
+    walk: "Tap to walk. Tap the armchair to sit. Tap the red button to launch up the swirl.",
+    sit:  "Tap anywhere to stand up.",
+    launch: "Whoosh!",
+    sky:  "Tap anywhere in the sky to steer.",
+    land: "Wheee!"
+  };
+  hint.textContent = text[m];
+  landBtn.style.display = m === "sky" ? "block" : "none";
+}
+
+function walkTo(x, y, then){
+  const b = SPOTS.band;
+  st.tx = Math.min(fx(b.x1), Math.max(fx(b.x0), x));
+  st.ty = Math.min(fy(b.y1), Math.max(fy(b.y0), y));
+  st.onArrive = then || null;
+}
+function sitDown(){ st.x = fx(SPOTS.chair[0]); st.y = fy(SPOTS.chair[1]); st.facing = 1; st.tx = null; setMode("sit"); }
+function standUp(){ st.y = Math.min(fy(SPOTS.band.y1), Math.max(fy(SPOTS.band.y0), st.y)); setMode("walk"); }
+function launch(){
+  st.tx = null; st.u = 0; setMode("launch");
+  go.classList.add("press"); setTimeout(() => go.classList.remove("press"), 500);
+  for(let i = 0; i < 10; i++) spark(st.x + (Math.random()-.5)*fx(0.05), st.y - fy(0.04) - Math.random()*fy(0.05));
+}
+function pickSkyTarget(){
+  st.sx = fx(SKY.x0 + Math.random()*(SKY.x1-SKY.x0));
+  st.sy = fy(SKY.y0 + Math.random()*(SKY.y1-SKY.y0));
+  st.wait = 1.6 + Math.random()*1.4;
+}
+function startLand(){ st.u = 0; st.ax = st.x; st.ay = st.y; setMode("land"); st.phase = 0; }
+
+// ---- Input ----
+world.addEventListener("pointerdown", e => {
+  if(e.target.closest("#land, #go")) return;
+  const px = e.clientX + st.camX, py = e.clientY + st.camY, nx = px/W, ny = py/H;
+  if(st.mode === "sit"){ standUp(); walkTo(px, py); return; }
+  if(st.mode === "sky"){
+    st.sx = Math.min(fx(SKY.x1), Math.max(fx(0.04), px)); st.sy = Math.min(fy(0.66), Math.max(fy(SKY.y0), py)); st.wait = 4; return;
+  }
+  if(st.mode !== "walk") return;
+  if(nx < 0.19 && ny > 0.68) walkTo(fx(SPOTS.chair[0]), fy(SPOTS.chair[1]), sitDown);
+  else walkTo(px, py);
+});
+go.addEventListener("click", () => {
+  if(st.mode === "sit") standUp();
+  if(st.mode !== "walk") return;
+  walkTo(fx(SPOTS.press[0]), fy(SPOTS.press[1]), launch);
+});
+landBtn.addEventListener("click", () => { if(st.mode === "sky") startLand(); });
+
+// ---- Sparkle trail ----
+const COLORS = ["#ffb347","#5be7ff","#ff7aa8","#fff1b8"];
+function spark(x, y){
+  if(matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const s = el("div","sp"); s.textContent = Math.random() < .5 ? "\u2726" : "\u2727";
+  s.style.left = x+"px"; s.style.top = y+"px"; s.style.color = COLORS[Math.floor(Math.random()*COLORS.length)];
+  s.style.fontSize = (12 + Math.random()*14)+"px";
+  scene.appendChild(s); setTimeout(() => s.remove(), 1000);
+}
+
+// ---- Motion ----
+const ease = u => u*u*(3-2*u);
+function update(dt){
+  st.t += dt;
+  const pts = pathPoints(), L = pathLength(pts);
+  if(st.mode === "walk"){
+    if(st.tx !== null){
+      const dx = st.tx - st.x, dy = st.ty - st.y, d = Math.hypot(dx, dy), step = spd()*dt;
+      if(d <= step){ st.x = st.tx; st.y = st.ty; st.tx = null; const cb = st.onArrive; st.onArrive = null; if(cb) cb(); }
+      else { st.x += dx/d*step; st.y += dy/d*step; if(Math.abs(dx) > 1) st.facing = dx < 0 ? -1 : 1; st.phase += dt*10; }
+    }
+  } else if(st.mode === "launch"){
+    st.u = Math.min(1, st.u + dt/2.3);
+    const p = pathAt(pts, L*st.u*st.u);
+    st.x = p.x; st.y = p.y; st.facing = p.dx < 0 ? -1 : 1;
+    st.ang = Math.max(-45, Math.min(45, Math.atan2(p.dy, Math.abs(p.dx))*180/Math.PI));
+    if(st.u >= 1){
+      const m = Math.hypot(p.dx, p.dy) || 1;
+      st.vx = p.dx/m*W*0.32; st.vy = p.dy/m*W*0.32; st.skyT = 0; pickSkyTarget(); setMode("sky");
+    }
+  } else if(st.mode === "sky"){
+    st.skyT += dt; st.wait -= dt;
+    if(st.wait <= 0) pickSkyTarget();
+    st.vx += ((st.sx - st.x)*3.2 - st.vx*2.4)*dt;
+    st.vy += ((st.sy - st.y)*3.2 - st.vy*2.4)*dt;
+    st.x += st.vx*dt; st.y += st.vy*dt;
+    if(Math.abs(st.vx) > W*0.02) st.facing = st.vx < 0 ? -1 : 1;
+    st.phase += dt*9;
+    if(st.skyT > 12) startLand();
+  } else if(st.mode === "land"){
+    st.u = Math.min(1, st.u + dt/3.6);
+    const split = 0.28;
+    if(st.u < split){
+      const f = ease(st.u/split), end = pts[pts.length-1];
+      st.x = st.ax + (end[0]-st.ax)*f; st.y = st.ay + (end[1]-st.ay)*f; st.facing = end[0] < st.ax ? -1 : 1;
+    } else {
+      const v = (st.u - split)/(1 - split), p = pathAt(pts, L*(1-v)*(1-v));
+      st.x = p.x; st.y = p.y; st.facing = -1;
+      st.ang = Math.max(-45, Math.min(45, Math.atan2(-p.dy, Math.abs(p.dx))*180/Math.PI));
+    }
+    if(st.u >= 1){ st.facing = 1; st.x = fx(SPOTS.press[0]); st.y = fy(SPOTS.press[1]); setMode("walk"); }
+  }
+  // sparkle trail while flying or sliding
+  if(st.mode === "launch" || st.mode === "sky" || st.mode === "land"){
+    if(st.t - st.lastSpark > 0.07){ st.lastSpark = st.t; spark(st.x + (Math.random()-.5)*fx(0.02), st.y - fy(0.06) + (Math.random()-.5)*fy(0.04)); }
+  }
+}
+
+function render(){
+  let dy = 0, tilt = 0, drawX = st.x, drawY = st.y;
+  const swing = { head:0, legL:0, legR:0, armL:0, armR:0 };
+  const moving = st.mode === "walk" && st.tx !== null;
+  if(moving){
+    const s = Math.sin(st.phase);
+    swing.legL = s*24; swing.legR = -s*24; swing.armL = -s*20; swing.armR = s*20;
+  } else if(st.mode === "sit"){
+    swing.legL = -82; swing.legR = -74; swing.armL = -35; swing.armR = -45; swing.head = 4; dy = 5;
+  } else if(st.mode === "launch"){
+    swing.armL = 150; swing.armR = -150; swing.legL = -6; swing.legR = 6; tilt = st.ang || 0;
+  } else if(st.mode === "sky"){
+    const flap = Math.sin(st.phase*1.6);
+    swing.armL = 75 + flap*30; swing.armR = -(75 + flap*30); swing.legL = -12; swing.legR = 12; swing.head = flap*3;
+    tilt = Math.max(-16, Math.min(16, st.vx/(W*0.02)));
+    dy = Math.sin(st.t*3)*5;
+  } else if(st.mode === "land"){
+    swing.armL = 140; swing.armR = -140; swing.legL = -70; swing.legR = -60; tilt = st.u < 0.28 ? 6 : (st.ang || 0);
+  }
+  me.style.transform = "translate("+(drawX-32)+"px,"+(drawY-96)+"px) scale("+cs+")";
+  rig.style.transform = "translateY("+dy+"px) scaleX("+st.facing+") rotate("+tilt+"deg)";
+  for(const p in imgs) imgs[p].style.transform = "rotate("+(swing[p] || 0)+"deg)";
+  me.style.zIndex = 10;
+  const onGround = st.mode === "walk" || st.mode === "sit";
+  shade.style.opacity = onGround ? 1 : 0;
+  shade.style.left = drawX+"px"; shade.style.top = (drawY-2)+"px";
+  // camera follows the character, gently
+  const tx = Math.max(0, Math.min(W-VW, st.x - VW/2)), ty = Math.max(0, Math.min(H-VH, st.y - VH*0.6));
+  st.camX += (tx - st.camX)*0.08; st.camY += (ty - st.camY)*0.08;
+  scene.style.transform = "translate("+(-st.camX)+"px,"+(-st.camY)+"px)";
+}
+
+let last = performance.now();
+function tick(t){
+  const dt = Math.min(0.05, (t-last)/1000); last = t;
+  update(dt); render();
+  requestAnimationFrame(tick);
+}
+layout();
+st.x = fx(0.30); st.y = fy(0.94);
+st.camX = Math.max(0, Math.min(W-VW, st.x - VW/2)); st.camY = Math.max(0, Math.min(H-VH, st.y - VH*0.6));
+setMode("walk");
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
