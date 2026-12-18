@@ -102,13 +102,16 @@ function fillPicker(shared){
   let want = null;
   try { want = localStorage.getItem(CHAR_KEY); } catch(e){}
   chosen = characters.find(c => c.name === want) || null;
+  // Nobody picked yet: hand them a random character from the room (not saved, so their own pick wins later).
+  const random = !chosen && characters.length > 0;
+  if(random) chosen = characters[Math.floor(Math.random()*characters.length)];
   const face = document.getElementById("playingFace"), name = document.getElementById("playingName"), hint = document.getElementById("playingHint");
   face.textContent = "";
   if(chosen){
     const img = document.createElement("img"); img.src = chosen.parts.head.src; img.alt = "";
     face.appendChild(img);
     name.textContent = "Playing as " + chosen.name;
-    hint.textContent = "Change in the Common Room";
+    hint.textContent = random ? "Picked for you. Choose your own in the Common Room" : "Change in the Common Room";
   } else {
     face.textContent = "🏠";
     name.textContent = "Pick your character";
