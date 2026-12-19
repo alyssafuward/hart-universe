@@ -26,8 +26,11 @@ header p{margin:4px 0 0;color:var(--grey);font-size:14px}
 .chip b{display:block;font-size:14px;line-height:1.2}
 .chip small{display:block;font-size:11.5px;color:var(--grey);line-height:1.3}
 
-#mapScroll{flex:1;min-height:0;overflow:auto;position:relative;-webkit-overflow-scrolling:touch}
-#map{position:relative;margin:0 auto}
+#mapScroll{flex:1;min-height:0;overflow:auto;position:relative;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y}
+#sizer{position:relative;margin:0 auto}
+#map{position:absolute;left:0;top:0;transform-origin:0 0}
+#zoomBtns{position:fixed;right:14px;bottom:18px;display:flex;flex-direction:column;gap:8px;z-index:10}
+#zoomBtns button{width:44px;height:44px;border-radius:50%;border:1.5px solid var(--deep);background:rgba(255,255,255,.92);color:var(--deep);font:600 22px "DM Sans",sans-serif;line-height:1;cursor:pointer;padding:0}
 #map svg{position:absolute;inset:0;pointer-events:none}
 .node{position:absolute;transform:translate(-50%,-50%);width:112px;text-align:center;text-decoration:none;color:var(--ink);background:none;border:0;padding:0;cursor:pointer;font:inherit}
 .node .disc{width:84px;height:84px;margin:0 auto 6px;border-radius:50%;background:#fff;border:3px solid var(--mid);display:flex;align-items:center;justify-content:center;font-size:38px;box-shadow:0 4px 0 rgba(31,111,168,.15);transition:transform .15s}
@@ -62,7 +65,8 @@ header p{margin:4px 0 0;color:var(--grey);font-size:14px}
   </a>
 </header>
 
-<div id="mapScroll"><div id="map"></div></div>
+<div id="mapScroll"><div id="sizer"><div id="map"></div></div></div>
+<div id="zoomBtns"><button type="button" id="zoomIn" aria-label="Zoom in">+</button><button type="button" id="zoomOut" aria-label="Zoom out">&minus;</button></div>
 
 <div id="viewer" aria-modal="true" role="dialog">
   <div class="vbar">
@@ -81,6 +85,7 @@ const SAVED_KEY = "hartCommonRoom.chars.v1"; // characters people add in the Com
 
 const mapEl = document.getElementById("map");
 const scrollEl = document.getElementById("mapScroll");
+const sizerEl = document.getElementById("sizer");
 const frame = document.getElementById("frame");
 const viewer = document.getElementById("viewer");
 let characters = [];
@@ -120,6 +125,45 @@ function fillPicker(shared){
 }
 addEventListener("pageshow", e => { if(e.persisted) location.reload(); });
 
+
+// Zoom: pinch, ctrl/cmd + wheel, or the + / - buttons. The browser's own page zoom can't go below 100% here, so the map zooms itself.
+let scale = 1, mapSize = 0, fitScale = 1, minScale = 0.2;
+const MAX_SCALE = 2.5;
+function applyScale(s){
+  scale = Math.min(MAX_SCALE, Math.max(minScale, s));
+  mapEl.style.transform = "scale(" + scale + ")";
+  sizerEl.style.width = sizerEl.style.height = (mapSize*scale) + "px";
+}
+function zoomAt(newScale, fx, fy){   // fx, fy: the point (in scroll-box pixels) that should stay put
+  const old = scale;
+  const mx = (scrollEl.scrollLeft + fx - sizerEl.offsetLeft)/old, my = (scrollEl.scrollTop + fy)/old;
+  applyScale(newScale);
+  scrollEl.scrollLeft = mx*scale - fx + sizerEl.offsetLeft;
+  scrollEl.scrollTop = my*scale - fy;
+}
+function zoomCenter(f){ zoomAt(scale*f, scrollEl.clientWidth/2, scrollEl.clientHeight/2); }
+document.getElementById("zoomIn").addEventListener("click", () => zoomCenter(1.25));
+document.getElementById("zoomOut").addEventListener("click", () => zoomCenter(0.8));
+scrollEl.addEventListener("wheel", e => {
+  if(!e.ctrlKey && !e.metaKey) return;
+  e.preventDefault();
+  const r = scrollEl.getBoundingClientRect();
+  zoomAt(scale*Math.exp(-e.deltaY*0.01), e.clientX - r.left, e.clientY - r.top);
+}, { passive:false });
+let pinch = null;
+function touchInfo(e){
+  const a = e.touches[0], b = e.touches[1], r = scrollEl.getBoundingClientRect();
+  return { d: Math.hypot(a.clientX-b.clientX, a.clientY-b.clientY), x: (a.clientX+b.clientX)/2 - r.left, y: (a.clientY+b.clientY)/2 - r.top };
+}
+scrollEl.addEventListener("touchstart", e => { if(e.touches.length === 2){ const t = touchInfo(e); pinch = { d:t.d, scale }; } }, { passive:true });
+scrollEl.addEventListener("touchmove", e => {
+  if(e.touches.length !== 2 || !pinch) return;
+  e.preventDefault();
+  const t = touchInfo(e);
+  zoomAt(pinch.scale * t.d/pinch.d, t.x, t.y);
+}, { passive:false });
+scrollEl.addEventListener("touchend", e => { if(e.touches.length < 2) pinch = null; });
+
 function node(tag, cls, icon, title, sub){
   const el = document.createElement(tag);
   el.className = "node " + cls;
@@ -157,6 +201,10 @@ function layout(){
   const maxR = rings.length ? radius(rings.length) : 0;
   const size = Math.max(420, 2*(maxR + 100));
   mapEl.style.width = mapEl.style.height = size + "px";
+  mapSize = size;
+  fitScale = Math.min(1, Math.max(0.1, Math.min(scrollEl.clientWidth, scrollEl.clientHeight)/size));
+  minScale = Math.min(0.5, fitScale);
+  applyScale(scale);
   const cx = size/2, cy = size/2;
 
   const ns = "http://www.w3.org/2000/svg";
@@ -191,8 +239,8 @@ function layout(){
 
   // Start with the Common Room in the middle of the screen.
   requestAnimationFrame(() => {
-    scrollEl.scrollLeft = Math.max(0, cx - scrollEl.clientWidth/2);
-    scrollEl.scrollTop = Math.max(0, cy - scrollEl.clientHeight/2);
+    scrollEl.scrollLeft = Math.max(0, cx*scale - scrollEl.clientWidth/2);
+    scrollEl.scrollTop = Math.max(0, cy*scale - scrollEl.clientHeight/2);
   });
 }
 
