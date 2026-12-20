@@ -1,0 +1,873 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cozy Kitchen</title>
+<style>
+  html, body { margin: 0; min-height: 100%; background: radial-gradient(ellipse at 50% 0%, #1d6b64 0%, #134e4a 55%, #0b3330 100%) fixed; color: #1f2933;
+    font-family: ui-rounded, "Trebuchet MS", system-ui, -apple-system, "Segoe UI", sans-serif; }
+  #app { max-width: 420px; margin: 0 auto; padding: 10px; box-sizing: border-box; }
+  #card { background: linear-gradient(#ffffff, #fff7f2); border: 4px solid #e4472b; border-radius: 16px; box-shadow: 0 4px 14px rgba(0,0,0,.28); padding: 8px 12px; text-align: center; }
+  #bar { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  #bar button { border: 0; background: #f1f5f4; border-radius: 10px; font-size: 18px; width: 40px; height: 36px;
+    color: #1f2933; cursor: pointer; touch-action: manipulation; }
+  #bar button:disabled { opacity: 0.35; cursor: default; }
+  #title { font-size: 20px; font-weight: 700; flex: 1; }
+  #need { display: flex; justify-content: center; gap: 14px; margin-top: 4px; font-size: 26px; }
+  #need span { display: inline-block; padding: 2px 8px; border-radius: 10px; background: #f1f5f4; }
+  #need span.got { background: #c9f2d4; }
+  #where { margin-top: 4px; font-size: 12px; color: #52606d; }
+  #msg { min-height: 24px; margin: 8px 4px; text-align: center; font-size: 16px; color: #f0fdfa; }
+  #shelf { margin-top: 10px; background: #f0fdfa; border: 4px solid #0f3d3a; border-radius: 16px; padding: 8px 10px; }
+  #shelfTitle { font-size: 15px; font-weight: 700; text-align: center; margin-bottom: 6px; }
+  #dishes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .dish { position: relative; background: #fff; border-radius: 10px; padding: 4px 2px; text-align: center; min-height: 58px; }
+  .dish .de { font-size: 26px; line-height: 32px; }
+  .dish .dn { font-size: 10px; line-height: 12px; color: #52606d; }
+  .dish .dc { position: absolute; top: 2px; right: 4px; font-size: 11px; font-weight: 700; color: #0f766e; }
+  .dish.has { cursor: pointer; box-shadow: 0 0 0 2px #34d399; }
+  .dish.has:active { transform: scale(.96); }
+  .dish { cursor: default; user-select: none; -webkit-user-select: none; }
+  .dish.has, .dish:not(.locked) { cursor: pointer; }
+  #shelfHint { margin-top: 6px; font-size: 12px; text-align: center; color: #52606d; }
+  .dish.locked { background: #e6efed; }
+  .dish.locked .de { opacity: 0.35; filter: grayscale(1); }
+  canvas { width: 100%; height: auto; display: block; border-radius: 16px; border: 4px solid #0f3d3a; box-shadow: 0 6px 18px rgba(0,0,0,.35);
+    touch-action: manipulation; background: #cfeee0; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="card">
+    <div id="bar">
+      <button id="prev" aria-label="Previous recipe" disabled>&#9664;</button>
+      <div id="title">Loading your kitchen...</div>
+      <button id="next" aria-label="Next recipe" disabled>&#9654;</button>
+    </div>
+    <div id="need"></div>
+    <div id="where"></div>
+  </div>
+  <div id="msg">Getting your character ready...</div>
+  <canvas id="c" width="360" height="560"></canvas>
+  <div id="shelf">
+    <div id="shelfTitle"></div>
+    <div id="dishes"></div>
+    <div id="shelfHint">Tap a dish with a green outline to eat it.</div>
+  </div>
+</div>
+<script>
+(function () {
+  "use strict";
+  var W = 360, H = 560;
+  var canvas = document.getElementById("c");
+  var ctx = canvas.getContext("2d");
+  var titleEl = document.getElementById("title");
+  var needEl = document.getElementById("need");
+  var whereEl = document.getElementById("where");
+  var msgEl = document.getElementById("msg");
+  var shelfTitleEl = document.getElementById("shelfTitle");
+  var dishesEl = document.getElementById("dishes");
+  var prevBtn = document.getElementById("prev");
+  var nextBtn = document.getElementById("next");
+  var EMOJI = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+
+  /* ---------- world data: add new rooms, items, stations and recipes here ---------- */
+  var ROOMS = {
+    kitchen: { name: "Kitchen", floor: ["#cfeee0", "#bde3d0"], wall: "#ffe08a", wallLine: "#f2c24f" },
+    garden:  { name: "Garden",  floor: ["#b9e4a0", "#a8d98d"], wall: "#6fbf73", wallLine: "#4f9a56" },
+    bakery:  { name: "Bakery",  floor: ["#ffe9d6", "#ffd9bf"], wall: "#ffc2d1", wallLine: "#f48fb1" }
+  };
+  var DOORS = {
+    kitchen: [
+      { to: "garden", e: "\uD83C\uDF33", label: "Garden", box: { x: 8,   y: 300, w: 56, h: 84 }, stand: { x: 86,  y: 342 } },
+      { to: "bakery", e: "\uD83E\uDD56", label: "Bakery", box: { x: 296, y: 304, w: 56, h: 84 }, stand: { x: 270, y: 350 } }
+    ],
+    garden: [
+      { to: "kitchen", e: "\uD83C\uDF73", label: "Kitchen", box: { x: 8, y: 300, w: 56, h: 84 }, stand: { x: 86, y: 342 } }
+    ],
+    bakery: [
+      { to: "kitchen", e: "\uD83C\uDF73", label: "Kitchen", box: { x: 296, y: 304, w: 56, h: 84 }, stand: { x: 270, y: 350 } }
+    ]
+  };
+  var ITEMS = {
+    /* kitchen */
+    milk:       { room: "kitchen", e: "\uD83E\uDD5B", n: "milk",         x: 35,  y: 60 },
+    cheese:     { room: "kitchen", e: "\uD83E\uDDC0", n: "cheese",       x: 70,  y: 60 },
+    egg:        { room: "kitchen", e: "\uD83E\uDD5A", n: "egg",          x: 105, y: 60 },
+    flour:      { room: "kitchen", e: "\uD83C\uDF3E", n: "flour",        x: 200, y: 60 },
+    bread:      { room: "kitchen", e: "\uD83C\uDF5E", n: "bread",        x: 245, y: 60 },
+    sauce:      { room: "kitchen", e: "\uD83E\uDD6B", n: "tomato sauce", x: 290, y: 60 },
+    strawberry: { room: "kitchen", e: "\uD83C\uDF53", n: "strawberry",   x: 232, y: 255 },
+    banana:     { room: "kitchen", e: "\uD83C\uDF4C", n: "banana",       x: 270, y: 255 },
+    apple:      { room: "kitchen", e: "\uD83C\uDF4E", n: "apple",        x: 308, y: 255 },
+    /* garden */
+    tomato:     { room: "garden",  e: "\uD83C\uDF45", n: "tomato",       x: 40,  y: 60 },
+    lettuce:    { room: "garden",  e: "\uD83E\uDD6C", n: "lettuce",      x: 105, y: 60 },
+    carrot:     { room: "garden",  e: "\uD83E\uDD55", n: "carrot",       x: 170, y: 60 },
+    cucumber:   { room: "garden",  e: "\uD83E\uDD52", n: "cucumber",     x: 235, y: 60 },
+    corn:       { room: "garden",  e: "\uD83C\uDF3D", n: "corn",         x: 300, y: 60 },
+    basil:      { room: "garden",  e: "\uD83C\uDF3F", n: "basil",        x: 232, y: 255 },
+    mushroom:   { room: "garden",  e: "\uD83C\uDF44", n: "mushroom",     x: 270, y: 255 },
+    potato:     { room: "garden",  e: "\uD83E\uDD54", n: "potato",       x: 308, y: 255 },
+    /* bakery */
+    butter:     { room: "bakery",  e: "\uD83E\uDDC8", n: "butter",       x: 40,  y: 60 },
+    honey:      { room: "bakery",  e: "\uD83C\uDF6F", n: "honey",        x: 105, y: 60 },
+    chocolate:  { room: "bakery",  e: "\uD83C\uDF6B", n: "chocolate",    x: 170, y: 60 },
+    blueberry:  { room: "bakery",  e: "\uD83E\uDED0", n: "blueberry",    x: 235, y: 60 },
+    lemon:      { room: "bakery",  e: "\uD83C\uDF4B", n: "lemon",        x: 300, y: 60 }
+  };
+  var STATIONS = {
+    board:   { room: "kitchen", name: "Cutting board", e: "\uD83D\uDD2A",       box: { x: 8,   y: 442, w: 100, h: 84 }, fill: "#d9c3a5", line: "#8d7550" },
+    pot:     { room: "kitchen", name: "Cooking pot",   e: "\uD83C\uDF72",       box: { x: 130, y: 442, w: 100, h: 84 }, fill: "#9aa5b1", line: "#5f6b78" },
+    blender: { room: "kitchen", name: "Blender",       e: "\uD83E\uDD64",       box: { x: 252, y: 442, w: 100, h: 84 }, fill: "#c7d2dc", line: "#5f6b78" },
+    oven:    { room: "bakery",  name: "Oven",          e: "\u2668\uFE0F",       box: { x: 130, y: 442, w: 100, h: 84 }, fill: "#c9b3a6", line: "#7a655c" },
+    grill:   { room: "garden",  name: "Grill",         e: "\uD83D\uDD25",       box: { x: 130, y: 442, w: 100, h: 84 }, fill: "#7b8794", line: "#323f4b" }
+  };
+  Object.keys(STATIONS).forEach(function (id) {
+    var s = STATIONS[id];
+    s.id = id;
+    s.cx = s.box.x + s.box.w / 2;
+    s.stand = { x: s.cx, y: 412 };
+  });
+  var RECIPES = [
+    { name: "Pancakes",            e: "\uD83E\uDD5E", at: "pot",     need: ["flour", "egg", "milk"] },
+    { name: "Pizza",               e: "\uD83C\uDF55", at: "pot",     need: ["flour", "sauce", "cheese"] },
+    { name: "Fruit Salad",         e: "\uD83E\uDD57", at: "pot",     need: ["strawberry", "banana", "apple"] },
+    { name: "Sandwich",            e: "\uD83E\uDD6A", at: "board",   need: ["bread", "cheese", "tomato"] },
+    { name: "Veggie Wrap",         e: "\uD83C\uDF2F", at: "board",   need: ["lettuce", "carrot", "cucumber"] },
+    { name: "Berry Smoothie",      e: "\uD83E\uDD64", at: "blender", need: ["strawberry", "blueberry", "milk"] },
+    { name: "Strawberry Lemonade", e: "\uD83C\uDF79", at: "blender", need: ["strawberry", "lemon", "honey"] },
+    { name: "Tomato Soup",         e: "\uD83E\uDD63", at: "pot",     need: ["tomato", "basil", "bread"] },
+    { name: "Cookies",             e: "\uD83C\uDF6A", at: "oven",    need: ["flour", "butter", "chocolate"] },
+    { name: "Blueberry Muffins",   e: "\uD83E\uDDC1", at: "oven",    need: ["flour", "egg", "blueberry"] },
+    { name: "Honey Cake",          e: "\uD83C\uDF70", at: "oven",    need: ["flour", "egg", "honey"] },
+    { name: "Baked Potato",        e: "\uD83E\uDD54", at: "oven",    need: ["potato", "butter", "cheese"] },
+    { name: "Grilled Veggies",     e: "\uD83C\uDF62", at: "grill",   need: ["corn", "mushroom", "carrot"] },
+    { name: "Honey Corn",          e: "\uD83C\uDF3D", at: "grill",   need: ["corn", "butter", "honey"] }
+  ];
+
+  var state = {
+    started: false, mode: "play", room: "kitchen", recipe: 0, held: [], goal: null, target: null,
+    cookAt: null, made: {}, stock: {}, eaten: 0, eatT: 0, eatIdx: -1, eatBites: 0, x: 180, y: 380, moving: 0, t: 0, timer: 0, fade: 0
+  };
+  var character = null;
+  var sparkles = [];
+
+  function say(text) { msgEl.textContent = text; }
+  function el(tag, text, cls) {
+    var n = document.createElement(tag);
+    if (text) n.textContent = text;
+    if (cls) n.className = cls;
+    return n;
+  }
+  function recipe() { return RECIPES[state.recipe]; }
+  function station() { return STATIONS[recipe().at]; }
+  function complete() {
+    return recipe().need.every(function (id) { return state.held.indexOf(id) !== -1; });
+  }
+  /* Dishes you've made. Session-only for now: lives in state.made and resets on reload.
+     Later this can be loaded and saved per account and character. */
+  var EAT_SOUND = { "Berry Smoothie": "Slurp!", "Strawberry Lemonade": "Slurp!", "Tomato Soup": "Slurp!",
+    "Cookies": "Crunch!", "Blueberry Muffins": "Mmm, so fluffy!", "Honey Cake": "Mmm, so sweet!", "Honey Corn": "Mmm, so sweet!" };
+  var EAT_TIME = 1.5;
+  function madeCount() { return Object.keys(state.made).length; }
+  function renderShelf() {
+    shelfTitleEl.textContent = "\uD83C\uDF7D\uFE0F Your dishes: " + madeCount() + " of " + RECIPES.length + "  \u2022  \uD83D\uDE0B eaten: " + state.eaten;
+    while (dishesEl.firstChild) dishesEl.removeChild(dishesEl.firstChild);
+    RECIPES.forEach(function (r, i) {
+      var seen = !!state.made[i], n = state.stock[i] || 0;
+      var d = el("div", "", seen ? (n ? "dish has" : "dish") : "dish locked");
+      d.appendChild(el("div", r.e, "de"));
+      d.appendChild(el("div", seen ? r.name : "???", "dn"));
+      if (n > 0) d.appendChild(el("div", "\u00D7" + n, "dc"));
+      if (seen) d.addEventListener("click", function () { eatDish(i); });
+      dishesEl.appendChild(d);
+    });
+  }
+  function renderCard() {
+    var r = recipe(), st = station();
+    titleEl.textContent = "Make: " + r.e + " " + r.name + (state.made[state.recipe] ? " \u2713" : "");
+    while (needEl.firstChild) needEl.removeChild(needEl.firstChild);
+    r.need.forEach(function (id) {
+      var got = state.held.indexOf(id) !== -1;
+      needEl.appendChild(el("span", ITEMS[id].e + (got ? " \u2705" : ""), got ? "got" : ""));
+    });
+    whereEl.textContent = "\uD83D\uDCCD " + ROOMS[state.room].name + "  \u2022  cook at: " + st.e + " " + st.name + " (" + ROOMS[st.room].name + ")";
+    var ok = state.started && state.mode === "play";
+    prevBtn.disabled = !ok; nextBtn.disabled = !ok;
+  }
+
+  /* ---------- character ---------- */
+  var PART_NAMES = ["head", "body", "armL", "armR", "legL", "legR"];
+  function loadCharacter(c) {
+    try {
+      var src = c && c.parts ? c.parts : c;
+      var out = {}, left = PART_NAMES.length, bad = false;
+      PART_NAMES.forEach(function (n) {
+        var p = src && src[n];
+        if (!p || typeof p.src !== "string" || p.src.indexOf("data:image/") !== 0) { bad = true; return; }
+        var img = new Image();
+        img.onload = function () { left--; if (left === 0 && !bad) { character = out; start(); } };
+        img.onerror = function () { bad = true; };
+        img.src = p.src;
+        var px = p.pivot ? +p.pivot[0] : (+p.x + +p.w / 2);
+        var py = p.pivot ? +p.pivot[1] : +p.y;
+        out[n] = { img: img, x: +p.x, y: +p.y, w: +p.w, h: +p.h, px: px, py: py };
+      });
+    } catch (err) { /* keep the placeholder */ }
+  }
+  window.addEventListener("message", function (e) {
+    if (e.data && e.data.type === "hart-character") loadCharacter(e.data.character);
+  });
+
+  function drawCharacter(x, y, swing) {
+    var s = 0.5, ox = x - 32 * s, oy = y - 96 * s;
+    if (character) {
+      var order = [
+        ["legL", -swing], ["legR", swing], ["body", 0],
+        ["armL", swing], ["armR", -swing], ["head", 0]
+      ];
+      order.forEach(function (o) {
+        var p = character[o[0]];
+        ctx.save();
+        ctx.translate(ox + p.px * s, oy + p.py * s);
+        ctx.rotate(o[1]);
+        ctx.drawImage(p.img, (p.x - p.px) * s, (p.y - p.py) * s, p.w * s, p.h * s);
+        ctx.restore();
+      });
+      return;
+    }
+    /* placeholder friend */
+    ctx.save();
+    ctx.translate(ox, oy);
+    ctx.scale(s, s);
+    ctx.lineCap = "round";
+    ctx.lineWidth = 8;
+    ctx.strokeStyle = "#3b4a6b";
+    [[27, 64, -swing], [37, 64, swing]].forEach(function (l) {
+      ctx.save(); ctx.translate(l[0], l[1]); ctx.rotate(l[2]);
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, 28); ctx.stroke(); ctx.restore();
+    });
+    ctx.fillStyle = "#e4472b";
+    ctx.fillRect(18, 34, 28, 32);
+    ctx.strokeStyle = "#ffcf9e";
+    [[20, 38, swing], [44, 38, -swing]].forEach(function (a) {
+      ctx.save(); ctx.translate(a[0], a[1]); ctx.rotate(a[2]);
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, 24); ctx.stroke(); ctx.restore();
+    });
+    ctx.fillStyle = "#ffcf9e";
+    ctx.beginPath(); ctx.arc(32, 20, 15, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(18, 2, 28, 8);
+    ctx.fillRect(22, -8, 20, 12);
+    ctx.fillStyle = "#1f2933";
+    ctx.beginPath(); ctx.arc(26, 21, 2, 0, Math.PI * 2); ctx.arc(38, 21, 2, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  /* ---------- scene ---------- */
+  var DPR = Math.min(2, window.devicePixelRatio || 1);
+  canvas.width = W * DPR;
+  canvas.height = H * DPR;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+  function rand(seed) {
+    return function () {
+      seed |= 0; seed = seed + 0x6D2B79F5 | 0;
+      var t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+  function lin(x0, y0, x1, y1, stops) {
+    var g = ctx.createLinearGradient(x0, y0, x1, y1);
+    stops.forEach(function (s) { g.addColorStop(s[0], s[1]); });
+    return g;
+  }
+  var TEXTFONT = 'ui-rounded,"Trebuchet MS",system-ui,-apple-system,"Segoe UI",sans-serif';
+  function text(str, x, y, size, color, bold) {
+    ctx.font = bold ? "bold " + size + "px " + TEXTFONT : size + "px " + EMOJI;
+    ctx.fillStyle = color || "#1f2933";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(str, x, y);
+  }
+  function label(str, x, y, size) {
+    ctx.font = "bold " + size + "px " + TEXTFONT;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.lineWidth = 4; ctx.lineJoin = "round";
+    ctx.strokeStyle = "rgba(30,20,10,.55)";
+    ctx.strokeText(str, x, y);
+    ctx.fillStyle = "#fff";
+    ctx.fillText(str, x, y);
+  }
+  function ell(x, y, rx, ry, fill) {
+    ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fillStyle = fill; ctx.fill();
+  }
+  function rrPath(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+  function rr(x, y, w, h, r, fill, stroke, lw) {
+    rrPath(x, y, w, h, r);
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    if (stroke) { ctx.lineWidth = lw || 2; ctx.strokeStyle = stroke; ctx.stroke(); }
+  }
+  function soft(blur, dy, alpha) {
+    ctx.shadowColor = "rgba(0,0,0," + alpha + ")";
+    ctx.shadowBlur = blur; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = dy;
+  }
+  function unsoft() { ctx.shadowColor = "transparent"; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0; }
+  function plate(cx, cy, str, size) {
+    var w = str.length * size * 0.6 + 18;
+    soft(3, 1, 0.25);
+    rr(cx - w / 2, cy - size * 0.75, w, size * 1.5, size * 0.75, "#fffaf0", "rgba(90,60,30,.35)", 1.5);
+    unsoft();
+    text(str, cx, cy + 0.5, size, "#4a2c17", true);
+  }
+  function wood(x, y, w, h, r, light, dark, edge) {
+    soft(9, 4, 0.30);
+    rr(x, y, w, h, r, lin(x, y, x, y + h, [[0, light], [1, dark]]));
+    unsoft();
+    rr(x, y, w, h, r, null, edge, 3);
+    ctx.save(); rrPath(x, y, w, h, r); ctx.clip();
+    ctx.strokeStyle = "rgba(0,0,0,.07)"; ctx.lineWidth = 1;
+    for (var gy = y + 9; gy < y + h; gy += 14) { ctx.beginPath(); ctx.moveTo(x, gy); ctx.lineTo(x + w, gy); ctx.stroke(); }
+    ctx.restore();
+  }
+
+  /* --- room backgrounds are painted once and cached --- */
+  function paintFloor(R) {
+    var tx, ty;
+    for (ty = 0; ty < H; ty += 40) {
+      for (tx = 0; tx < W; tx += 40) {
+        ctx.fillStyle = ((tx + ty) / 40) % 2 === 0 ? R.floor[0] : R.floor[1];
+        ctx.fillRect(tx, ty, 40, 40);
+        ctx.fillStyle = lin(tx, ty, tx + 40, ty + 40, [[0, "rgba(255,255,255,.20)"], [1, "rgba(0,0,0,.05)"]]);
+        ctx.fillRect(tx, ty, 40, 40);
+      }
+    }
+    ctx.strokeStyle = "rgba(0,0,0,.07)"; ctx.lineWidth = 1;
+    for (tx = 0; tx <= W; tx += 40) { ctx.beginPath(); ctx.moveTo(tx + 0.5, 118); ctx.lineTo(tx + 0.5, H); ctx.stroke(); }
+    for (ty = 120; ty <= H; ty += 40) { ctx.beginPath(); ctx.moveTo(0, ty + 0.5); ctx.lineTo(W, ty + 0.5); ctx.stroke(); }
+    var g = ctx.createRadialGradient(180, 340, 20, 180, 340, 300);
+    g.addColorStop(0, "rgba(255,255,255,.22)"); g.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = g; ctx.fillRect(0, 118, W, H - 118);
+  }
+  function wallShadow() {
+    ctx.fillStyle = lin(0, 118, 0, 140, [[0, "rgba(0,0,0,.22)"], [1, "rgba(0,0,0,0)"]]);
+    ctx.fillRect(0, 118, W, 22);
+  }
+  function rug(cx, cy, rx, ry, a, b) {
+    soft(6, 3, 0.2); ell(cx, cy, rx, ry, a); unsoft();
+    ctx.lineWidth = 3; ctx.strokeStyle = b;
+    ctx.beginPath(); ctx.ellipse(cx, cy, rx - 8, ry - 6, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([6, 6]); ctx.lineWidth = 2; ctx.strokeStyle = "rgba(255,255,255,.7)";
+    ctx.beginPath(); ctx.ellipse(cx, cy, rx - 18, ry - 13, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  function paintKitchen() {
+    /* wall */
+    ctx.fillStyle = lin(0, 0, 0, 118, [[0, "#ffeaad"], [1, "#ffd36b"]]); ctx.fillRect(0, 0, W, 118);
+    ctx.fillStyle = "rgba(255,255,255,.17)";
+    for (var sx = 0; sx < W; sx += 24) ctx.fillRect(sx, 0, 12, 118);
+    ctx.fillStyle = "rgba(255,250,240,.9)"; ctx.fillRect(0, 84, W, 28);
+    ctx.strokeStyle = "rgba(0,0,0,.08)"; ctx.lineWidth = 1;
+    for (var tx = 0; tx < W; tx += 14) { ctx.beginPath(); ctx.moveTo(tx, 84); ctx.lineTo(tx, 112); ctx.stroke(); }
+    for (var ty = 84; ty < 112; ty += 14) { ctx.beginPath(); ctx.moveTo(0, ty); ctx.lineTo(W, ty); ctx.stroke(); }
+    ctx.fillStyle = lin(0, 112, 0, 118, [[0, "#d9a066"], [1, "#9a6633"]]); ctx.fillRect(0, 112, W, 6);
+    wallShadow();
+    rug(180, 345, 98, 40, "#e8574a", "#fff4e0");
+    /* fridge, opened so you can see inside */
+    soft(10, 4, 0.30);
+    rr(8, 8, 128, 104, 12, lin(8, 8, 136, 8, [[0, "#dbe9f2"], [1, "#b6cddc"]]));
+    unsoft();
+    rr(8, 8, 128, 104, 12, null, "#8fb0c4", 3);
+    rr(15, 15, 114, 90, 8, lin(0, 15, 0, 105, [[0, "#fbfeff"], [1, "#d9eef8"]]), "rgba(143,176,196,.6)", 1.5);
+    rr(17, 79, 110, 5, 2, "rgba(120,190,215,.75)");
+    rr(17, 90, 110, 13, 4, "rgba(150,205,225,.45)", "rgba(120,170,195,.5)", 1);
+    plate(72, 22, "Fridge", 12);
+    /* pantry */
+    wood(150, 8, 202, 104, 12, "#c58d52", "#9a6633", "#6e4522");
+    rr(158, 16, 186, 88, 8, lin(0, 16, 0, 104, [[0, "#8a5a30"], [1, "#a8723f"]]));
+    rr(156, 80, 194, 9, 3, lin(0, 80, 0, 89, [[0, "#e9b273"], [1, "#b57d45"]]), "#7a4c27", 1.5);
+    plate(251, 24, "Pantry", 12);
+    /* fruit table with gingham cloth */
+    wood(206, 218, 140, 76, 14, "#e8b983", "#c98f55", "#9a6633");
+    ctx.save(); rrPath(212, 238, 128, 50, 8); ctx.clip();
+    ctx.fillStyle = "#fffaf0"; ctx.fillRect(212, 238, 128, 50);
+    ctx.fillStyle = "rgba(228,71,43,.30)";
+    for (var cx = 212; cx < 340; cx += 16) ctx.fillRect(cx, 238, 8, 50);
+    for (var cy = 238; cy < 288; cy += 16) ctx.fillRect(212, cy, 128, 8);
+    ctx.restore();
+    rr(212, 238, 128, 50, 8, null, "rgba(180,60,40,.45)", 1.5);
+    plate(276, 230, "Fruit table", 11);
+  }
+
+  function paintGarden() {
+    ctx.fillStyle = lin(0, 0, 0, 118, [[0, "#8bd887"], [1, "#4e9a52"]]); ctx.fillRect(0, 0, W, 118);
+    var rnd = rand(7), i;
+    for (i = 0; i < 140; i++) {
+      ctx.fillStyle = i % 2 ? "rgba(255,255,255,.13)" : "rgba(0,60,0,.13)";
+      ctx.beginPath(); ctx.arc(rnd() * W, rnd() * 118, 2 + rnd() * 5, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = "#4e9a52";
+    for (var bx = -8; bx < W + 20; bx += 24) { ctx.beginPath(); ctx.arc(bx, 114, 13, 0, Math.PI * 2); ctx.fill(); }
+    wallShadow();
+    /* grass tufts */
+    ctx.lineWidth = 1.5; ctx.lineCap = "round";
+    for (i = 0; i < 150; i++) {
+      var gx = rnd() * W, gy = 130 + rnd() * (H - 130);
+      ctx.strokeStyle = i % 3 ? "rgba(60,130,60,.35)" : "rgba(255,255,255,.25)";
+      ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(gx - 3, gy - 6); ctx.moveTo(gx, gy); ctx.lineTo(gx + 3, gy - 6); ctx.moveTo(gx, gy); ctx.lineTo(gx, gy - 8); ctx.stroke();
+    }
+    /* stepping stones to the grill */
+    [[112, 354], [136, 374], [158, 394], [178, 412]].forEach(function (p, k) {
+      ell(p[0], p[1] + 2, 15, 8, "rgba(0,0,0,.15)");
+      ell(p[0], p[1], 15, 8, k % 2 ? "#d3ccba" : "#c7bfab");
+      ctx.lineWidth = 1.5; ctx.strokeStyle = "#a39b86"; ctx.beginPath(); ctx.ellipse(p[0], p[1], 15, 8, 0, 0, Math.PI * 2); ctx.stroke();
+    });
+    /* flowers */
+    var colors = ["#ff7aa8", "#ffd23f", "#ffffff", "#b388ff", "#ff9f43"];
+    var avoid = [[0, 280, 90, 130], [210, 200, 150, 110], [110, 430, 130, 110], [90, 330, 110, 100]];
+    for (i = 0; i < 40; i++) {
+      var fx = 14 + rnd() * (W - 28), fy = 135 + rnd() * (H - 150), bad = false;
+      avoid.forEach(function (a) { if (fx > a[0] && fx < a[0] + a[2] && fy > a[1] && fy < a[1] + a[3]) bad = true; });
+      if (bad) continue;
+      var col = colors[i % colors.length];
+      ctx.strokeStyle = "#3f8a47"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(fx, fy); ctx.lineTo(fx, fy + 9); ctx.stroke();
+      ctx.fillStyle = col;
+      for (var p = 0; p < 5; p++) {
+        var an = p * Math.PI * 2 / 5;
+        ctx.beginPath(); ctx.arc(fx + Math.cos(an) * 4, fy + Math.sin(an) * 4, 3.2, 0, Math.PI * 2); ctx.fill();
+      }
+      ell(fx, fy, 2.4, 2.4, "#f59e0b");
+    }
+    /* veggie patch raised bed */
+    wood(8, 8, 344, 104, 12, "#c58d52", "#8b5e3c", "#5e3d24");
+    rr(15, 15, 330, 90, 8, lin(0, 15, 0, 105, [[0, "#6b4226"], [1, "#4a2c17"]]));
+    ctx.strokeStyle = "rgba(0,0,0,.18)"; ctx.lineWidth = 2;
+    [38, 74, 96].forEach(function (y) { ctx.beginPath(); ctx.moveTo(20, y); ctx.lineTo(340, y); ctx.stroke(); });
+    [40, 105, 170, 235, 300].forEach(function (x) {
+      ell(x, 77, 24, 8, "#7b4e2e"); ell(x, 75, 20, 6, "#8d5c37");
+    });
+    plate(180, 24, "Veggie patch", 12);
+    /* herb and mushroom bed */
+    wood(206, 218, 140, 76, 14, "#c58d52", "#8b5e3c", "#5e3d24");
+    rr(213, 225, 126, 62, 8, lin(0, 225, 0, 287, [[0, "#6b4226"], [1, "#4a2c17"]]));
+    [232, 270, 308].forEach(function (x) { ell(x, 272, 19, 7, "#7b4e2e"); ell(x, 270, 15, 5, "#8d5c37"); });
+    plate(276, 232, "Herb & mushroom bed", 10);
+  }
+
+  function paintBakery() {
+    ctx.fillStyle = lin(0, 0, 0, 118, [[0, "#ffdde6"], [1, "#ffc2d1"]]); ctx.fillRect(0, 0, W, 118);
+    ctx.fillStyle = "rgba(255,255,255,.55)";
+    for (var ry = 0; ry < 12; ry++) for (var rx = 0; rx < 16; rx++) {
+      ctx.beginPath(); ctx.arc(rx * 24 + (ry % 2 ? 12 : 0), ry * 11 + 6, 2.6, 0, Math.PI * 2); ctx.fill();
+    }
+    wallShadow();
+    rug(170, 300, 92, 36, "#ffb3c6", "#fff0f4");
+    /* baking shelf */
+    wood(8, 8, 344, 104, 12, "#d9a066", "#b57d45", "#7a4c27");
+    rr(15, 15, 330, 90, 8, lin(0, 15, 0, 105, [[0, "#fff6e8"], [1, "#ffe3c2"]]));
+    rr(12, 80, 336, 9, 3, lin(0, 80, 0, 89, [[0, "#eab67a"], [1, "#b57d45"]]), "#7a4c27", 1.5);
+    plate(180, 24, "Baking shelf", 12);
+    /* striped awning scallops */
+    for (var i = 0; i < 12; i++) {
+      var x = i * 30;
+      ctx.beginPath(); ctx.moveTo(x, 102); ctx.lineTo(x + 30, 102); ctx.lineTo(x + 30, 112); ctx.arc(x + 15, 112, 15, 0, Math.PI); ctx.lineTo(x, 112); ctx.closePath();
+      ctx.fillStyle = i % 2 ? "#fffaf5" : "#f48fb1"; ctx.fill();
+      ctx.lineWidth = 1.5; ctx.strokeStyle = "rgba(160,60,100,.35)"; ctx.stroke();
+    }
+  }
+
+  var DOOR_COLORS = { garden: ["#9bd97e", "#5e9a45"], bakery: ["#f8b2c7", "#d8749a"], kitchen: ["#e0a96d", "#a9743a"] };
+  function doorPath(x, y, w, h) {
+    ctx.beginPath(); ctx.moveTo(x, y + h); ctx.lineTo(x, y + w / 2);
+    ctx.arc(x + w / 2, y + w / 2, w / 2, Math.PI, 0); ctx.lineTo(x + w, y + h); ctx.closePath();
+  }
+  function paintDoor(d) {
+    var b = d.box, c = DOOR_COLORS[d.to] || DOOR_COLORS.kitchen;
+    soft(8, 3, 0.3);
+    doorPath(b.x - 4, b.y - 4, b.w + 8, b.h + 4); ctx.fillStyle = "#fbefdc"; ctx.fill();
+    unsoft();
+    ctx.lineWidth = 2; ctx.strokeStyle = "rgba(90,60,30,.5)"; ctx.stroke();
+    doorPath(b.x, b.y, b.w, b.h); ctx.fillStyle = lin(b.x, b.y, b.x + b.w, b.y, [[0, c[0]], [1, c[1]]]); ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = "rgba(60,35,15,.55)"; ctx.stroke();
+    rr(b.x + 9, b.y + 36, b.w - 18, 18, 4, "rgba(0,0,0,.10)", "rgba(0,0,0,.18)", 1);
+    rr(b.x + 9, b.y + 58, b.w - 18, 20, 4, "rgba(0,0,0,.10)", "rgba(0,0,0,.18)", 1);
+    ell(b.x + b.w - 11, b.y + b.h * 0.62, 3.4, 3.4, "#f7c948");
+    text(d.e, b.x + b.w / 2, b.y + 24, 20);
+    label(d.label, b.x + b.w / 2, b.y + b.h + 14, 12);
+  }
+  function paintRoom(id) {
+    var R = ROOMS[id];
+    paintFloor(R);
+    if (id === "kitchen") paintKitchen();
+    else if (id === "garden") paintGarden();
+    else paintBakery();
+    (DOORS[id] || []).forEach(paintDoor);
+    var g = ctx.createRadialGradient(180, 300, 170, 180, 300, 420);
+    g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(1, "rgba(30,20,10,.22)");
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  }
+  var roomCache = {};
+  function bgFor(id) {
+    if (roomCache[id]) return roomCache[id];
+    var c = document.createElement("canvas");
+    c.width = W * DPR; c.height = H * DPR;
+    var saved = ctx;
+    ctx = c.getContext("2d");
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    try { paintRoom(id); } catch (err) { /* draw nothing rather than stop the game */ }
+    ctx = saved;
+    roomCache[id] = c;
+    return c;
+  }
+
+  /* --- things that move --- */
+  function drawItems() {
+    Object.keys(ITEMS).forEach(function (id) {
+      var it = ITEMS[id];
+      if (it.room !== state.room) return;
+      var got = state.held.indexOf(id) !== -1;
+      var bob = Math.sin(state.t * 2.2 + it.x * 0.1) * 1.4;
+      ell(it.x, it.y + 17, 13, 4, "rgba(0,0,0,.22)");
+      ctx.beginPath(); ctx.arc(it.x, it.y, 19, 0, Math.PI * 2);
+      ctx.fillStyle = got ? "rgba(167,243,208,.75)" : "rgba(255,255,255,.32)"; ctx.fill();
+      if (got) { ctx.lineWidth = 3; ctx.strokeStyle = "#34d399"; ctx.stroke(); }
+      if (state.goal && state.goal.type === "item" && state.goal.id === id) {
+        ctx.lineWidth = 3; ctx.strokeStyle = "rgba(255,255,255," + (0.5 + 0.4 * Math.sin(state.t * 8)) + ")";
+        ctx.beginPath(); ctx.arc(it.x, it.y, 22 + Math.sin(state.t * 8) * 1.5, 0, Math.PI * 2); ctx.stroke();
+      }
+      text(it.e, it.x, it.y + bob, 30);
+      if (got) text("\u2705", it.x + 13, it.y + 13, 14);
+    });
+  }
+
+  function puff(x, y, r, a) { ctx.globalAlpha = a; ell(x, y, r, r, "#fff"); ctx.globalAlpha = 1; }
+  function drawStation(s) {
+    var b = s.box, cx = s.cx, id = s.id, t = state.t;
+    var cooking = state.mode === "cook" && state.cookAt === id;
+    var done = state.mode === "done" && state.cookAt === id;
+    var by = b.y + 38, k;
+    ell(cx, b.y + b.h + 4, 56, 7, "rgba(0,0,0,.20)");
+    /* counter */
+    soft(6, 3, 0.25);
+    rr(b.x, b.y + 36, b.w, b.h - 36, 10, lin(0, b.y + 36, 0, b.y + b.h, [[0, s.fill], [1, "rgba(60,50,45,.55)"]]));
+    unsoft();
+    rr(b.x, b.y + 36, b.w, b.h - 36, 10, null, s.line, 3);
+    rr(b.x - 3, b.y + 28, b.w + 6, 16, 8, s.fill, s.line, 3);
+    rr(b.x - 3, b.y + 28, b.w + 6, 16, 8, "rgba(255,255,255,.38)");
+    ell(b.x + 14, b.y + 74, 3, 3, "#f7c948"); ell(b.x + b.w - 14, b.y + 74, 3, 3, "#f7c948");
+    plate(cx, b.y + 62, s.name, 11);
+    if (done) {
+      ell(cx, by - 4, 28, 9, "#fffaf0"); ctx.lineWidth = 2; ctx.strokeStyle = "rgba(90,60,30,.4)";
+      ctx.beginPath(); ctx.ellipse(cx, by - 4, 28, 9, 0, 0, Math.PI * 2); ctx.stroke();
+      text(recipe().e, cx, by - 20 + Math.sin(t * 5) * 2, 44);
+      return;
+    }
+    if (id === "pot") {
+      rr(cx - 38, by - 10, 76, 14, 6, "#383d46", "#1f2329", 2);
+      [-16, 16].forEach(function (dx) {
+        ctx.lineWidth = 3; ctx.strokeStyle = cooking ? "#ff6a3d" : "#5b6370";
+        ctx.beginPath(); ctx.ellipse(cx + dx, by - 3, 11, 3.5, 0, 0, Math.PI * 2); ctx.stroke();
+      });
+      var jig = cooking ? Math.sin(t * 30) * 1.2 : 0;
+      rr(cx - 24, by - 36, 48, 30, 9, lin(cx - 24, 0, cx + 24, 0, [[0, "#aab3bd"], [0.5, "#7b8590"], [1, "#59626d"]]), "#3d444d", 2);
+      rr(cx - 34, by - 28, 12, 5, 2, "#3d444d"); rr(cx + 22, by - 28, 12, 5, 2, "#3d444d");
+      ctx.beginPath(); ctx.arc(cx, by - 36 + jig, 24, Math.PI, 0); ctx.closePath();
+      ctx.fillStyle = lin(cx - 24, 0, cx + 24, 0, [[0, "#c3cbd3"], [1, "#7b8590"]]); ctx.fill();
+      ctx.lineWidth = 2; ctx.strokeStyle = "#3d444d"; ctx.stroke();
+      ell(cx, by - 60 + jig + 14, 4, 4, "#3d444d");
+      if (cooking) for (k = 0; k < 4; k++) { var ph = (t * 1.2 + k * 0.25) % 1; puff(cx - 14 + k * 9 + Math.sin(t * 4 + k) * 4, by - 44 - ph * 34, 4 + ph * 6, 0.7 * (1 - ph)); }
+    } else if (id === "blender") {
+      var sh = cooking ? Math.sin(t * 40) * 1.3 : 0;
+      rr(cx - 16, by - 12, 32, 13, 5, lin(0, by - 12, 0, by + 1, [[0, "#e35d6f"], [1, "#b53a4b"]]), "#7d2431", 2);
+      ell(cx, by - 5, 3, 3, "#fff");
+      ctx.save(); ctx.translate(sh, 0);
+      ctx.beginPath(); ctx.moveTo(cx - 17, by - 50); ctx.lineTo(cx + 17, by - 50); ctx.lineTo(cx + 12, by - 12); ctx.lineTo(cx - 12, by - 12); ctx.closePath();
+      ctx.fillStyle = "rgba(205,235,250,.55)"; ctx.fill();
+      var lvl = cooking ? 0.75 : 0.28;
+      ctx.save(); ctx.clip();
+      ctx.fillStyle = "#ff8fa3"; ctx.fillRect(cx - 20, by - 12 - 38 * lvl, 40, 40);
+      if (cooking) { ctx.fillStyle = "rgba(255,255,255,.35)"; ctx.beginPath(); ctx.ellipse(cx, by - 12 - 38 * lvl, 14, 3, 0, 0, Math.PI * 2); ctx.fill(); }
+      ctx.restore();
+      ctx.beginPath(); ctx.moveTo(cx - 17, by - 50); ctx.lineTo(cx + 17, by - 50); ctx.lineTo(cx + 12, by - 12); ctx.lineTo(cx - 12, by - 12); ctx.closePath();
+      ctx.lineWidth = 2; ctx.strokeStyle = "#6f98ad"; ctx.stroke();
+      ctx.fillStyle = "rgba(255,255,255,.55)"; ctx.fillRect(cx - 12, by - 46, 3, 28);
+      rr(cx - 19, by - 56, 38, 7, 3, "#e35d6f", "#7d2431", 2);
+      ctx.restore();
+    } else if (id === "board") {
+      rr(cx - 36, by - 14, 72, 18, 6, lin(0, by - 14, 0, by + 4, [[0, "#ecc189"], [1, "#c8924f"]]), "#8a5a2a", 2);
+      ctx.strokeStyle = "rgba(90,50,20,.18)"; ctx.lineWidth = 1;
+      [-8, 0, 8].forEach(function (dy) { ctx.beginPath(); ctx.moveTo(cx - 30, by - 5 + dy); ctx.lineTo(cx + 30, by - 5 + dy); ctx.stroke(); });
+      ell(cx - 24, by - 6, 4, 4, "rgba(90,50,20,.35)");
+      var ch = cooking ? Math.abs(Math.sin(t * 14)) * 14 : 0;
+      ctx.save(); ctx.translate(cx + 4, by - 22 - ch);
+      rr(8, -3, 20, 6, 3, "#7b4a2a", "#4a2c17", 1.5);
+      ctx.beginPath(); ctx.moveTo(8, -3); ctx.lineTo(-24, -3); ctx.lineTo(-28, 5); ctx.lineTo(8, 5); ctx.closePath();
+      ctx.fillStyle = lin(0, -3, 0, 5, [[0, "#f1f5f9"], [1, "#aeb9c4"]]); ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = "#7b8794"; ctx.stroke();
+      ctx.restore();
+      if (cooking) for (k = 0; k < 5; k++) { var bp = (t * 3 + k * 0.2) % 1; ell(cx - 22 + k * 11, by - 14 - bp * 18, 2.5, 2.5, k % 2 ? "#6fcf6f" : "#ff7a59"); }
+    } else if (id === "oven") {
+      rr(cx + 14, by - 58, 14, 18, 2, "#7a3a28", "#4a2418", 2);
+      rr(cx - 36, by - 48, 72, 52, 14, lin(0, by - 48, 0, by + 4, [[0, "#c4614a"], [1, "#8e3b27"]]), "#5a2415", 2);
+      ctx.save(); rrPath(cx - 36, by - 48, 72, 52, 14); ctx.clip();
+      ctx.strokeStyle = "rgba(60,20,10,.25)"; ctx.lineWidth = 1;
+      for (var oy = by - 44; oy < by + 4; oy += 9) { ctx.beginPath(); ctx.moveTo(cx - 36, oy); ctx.lineTo(cx + 36, oy); ctx.stroke(); }
+      ctx.restore();
+      ctx.beginPath(); ctx.moveTo(cx - 20, by + 4); ctx.lineTo(cx - 20, by - 22); ctx.arc(cx, by - 22, 20, Math.PI, 0); ctx.lineTo(cx + 20, by + 4); ctx.closePath();
+      var gl = cooking ? 0.75 + 0.25 * Math.sin(t * 18) : 0.2;
+      var og = ctx.createRadialGradient(cx, by - 8, 2, cx, by - 8, 26);
+      og.addColorStop(0, cooking ? "rgba(255,214,102," + gl + ")" : "#5a2a1b"); og.addColorStop(0.6, cooking ? "#ff8a3d" : "#35160d"); og.addColorStop(1, "#2a1008");
+      ctx.fillStyle = og; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = "#3a190e"; ctx.stroke();
+      if (cooking) for (k = 0; k < 3; k++) { var sp = (t * 1.1 + k * 0.33) % 1; puff(cx + 21 + Math.sin(t * 3 + k) * 3, by - 62 - sp * 26, 3 + sp * 5, 0.6 * (1 - sp)); }
+    } else if (id === "grill") {
+      ctx.lineWidth = 3; ctx.strokeStyle = "#2c353f"; ctx.lineCap = "round";
+      ctx.beginPath(); ctx.moveTo(cx - 24, by - 8); ctx.lineTo(cx - 28, by + 4); ctx.moveTo(cx + 24, by - 8); ctx.lineTo(cx + 28, by + 4); ctx.stroke();
+      rr(cx - 36, by - 28, 72, 24, 10, lin(0, by - 28, 0, by - 4, [[0, "#52606d"], [1, "#2b333c"]]), "#1c232b", 2);
+      rr(cx - 32, by - 30, 64, 9, 4, "#1c232b");
+      ctx.strokeStyle = "#8a96a3"; ctx.lineWidth = 1.5;
+      for (var gx = -28; gx <= 28; gx += 7) { ctx.beginPath(); ctx.moveTo(cx + gx, by - 29); ctx.lineTo(cx + gx, by - 22); ctx.stroke(); }
+      if (cooking) {
+        for (k = 0; k < 4; k++) {
+          var fx = cx - 24 + k * 16, fh = 12 + Math.abs(Math.sin(t * 12 + k * 1.7)) * 12;
+          ctx.beginPath(); ctx.moveTo(fx - 5, by - 28); ctx.quadraticCurveTo(fx - 4, by - 28 - fh * 0.6, fx, by - 28 - fh); ctx.quadraticCurveTo(fx + 4, by - 28 - fh * 0.6, fx + 5, by - 28); ctx.closePath();
+          ctx.fillStyle = k % 2 ? "#ff8a3d" : "#ffd23f"; ctx.fill();
+        }
+        for (k = 0; k < 3; k++) { var gp = (t * 1.2 + k * 0.33) % 1; puff(cx - 14 + k * 14, by - 52 - gp * 28, 4 + gp * 5, 0.5 * (1 - gp)); }
+      } else {
+        [-20, -6, 8, 22].forEach(function (dx) { ell(cx + dx, by - 24, 3, 2, "#c2410c"); });
+      }
+    }
+  }
+  function drawStations() {
+    Object.keys(STATIONS).forEach(function (id) {
+      if (STATIONS[id].room === state.room) drawStation(STATIONS[id]);
+    });
+  }
+  function drawAmbient() {
+    if (state.room !== "garden") return;
+    [[0.7, 0, 175], [1.1, 2, 215]].forEach(function (b, i) {
+      var bx = 180 + Math.sin(state.t * b[0] + b[1]) * 120;
+      var by = b[2] + Math.sin(state.t * b[0] * 2.3 + b[1]) * 24;
+      ctx.save(); ctx.translate(bx, by); ctx.scale(0.4 + Math.abs(Math.sin(state.t * 14 + i)) * 0.6, 1);
+      text("\uD83E\uDD8B", 0, 0, 18); ctx.restore();
+    });
+  }
+  function drawHeld(x, y) {
+    var n = state.held.length;
+    if (!n) return;
+    var w = n * 20 + 14, by = y - 72;
+    soft(4, 2, 0.25);
+    ctx.globalAlpha = 0.92;
+    rr(x - w / 2, by - 14, w, 28, 14, "#ffffff");
+    ctx.beginPath(); ctx.moveTo(x - 5, by + 12); ctx.lineTo(x, by + 20); ctx.lineTo(x + 5, by + 12); ctx.fillStyle = "#fff"; ctx.fill();
+    ctx.globalAlpha = 1; unsoft();
+    state.held.forEach(function (id, i) {
+      text(ITEMS[id].e, x + (i - (n - 1) / 2) * 20, by + 1, 17);
+    });
+  }
+  function drawSparkles() {
+    sparkles.forEach(function (s) {
+      ctx.globalAlpha = Math.max(0, s.life);
+      text(s.e, s.x, s.y, 18);
+    });
+    ctx.globalAlpha = 1;
+  }
+
+  /* ---------- game rules ---------- */
+  function stationHint() {
+    var st = station();
+    return st.room === state.room ? "Tap the " + st.name + "."
+      : "Take it to the " + st.name + " in the " + ROOMS[st.room].name + ".";
+  }
+  function pick(id) {
+    var it = ITEMS[id];
+    if (state.held.indexOf(id) !== -1) { say("You already have the " + it.n + "."); return; }
+    if (recipe().need.indexOf(id) === -1) { say("Hmm, " + it.n + " isn't in this recipe."); return; }
+    state.held.push(id);
+    renderCard();
+    if (complete()) say("You have everything! " + stationHint());
+    else say("Got the " + it.n + "!");
+  }
+  function useStation(id) {
+    var st = STATIONS[id], r = recipe();
+    if (r.at !== id) {
+      say(r.name + " is made at the " + station().name + " in the " + ROOMS[station().room].name + ".");
+      return;
+    }
+    if (!complete()) {
+      var missing = r.need.filter(function (n) { return state.held.indexOf(n) === -1; })
+        .map(function (n) { return ITEMS[n].n + " (" + ROOMS[ITEMS[n].room].name + ")"; });
+      say("Still need: " + missing.join(", ") + ".");
+      return;
+    }
+    state.mode = "cook"; state.timer = 1.6; state.cookAt = id;
+    state.held = [];
+    renderCard();
+    say("Cooking...");
+  }
+  function finishCooking() {
+    var st = STATIONS[state.cookAt];
+    state.mode = "done"; state.timer = 2.6;
+    state.made[state.recipe] = (state.made[state.recipe] || 0) + 1;
+    state.stock[state.recipe] = (state.stock[state.recipe] || 0) + 1;
+    renderShelf();
+    say(madeCount() === RECIPES.length ? recipe().name + " is ready! You've made every dish! Tap one on your shelf to eat it."
+      : recipe().name + " is ready and on your shelf. Tap it to eat!");
+    var i;
+    for (i = 0; i < 14; i++) {
+      sparkles.push({ x: st.cx + (Math.random() - 0.5) * 80, y: st.box.y + 33, vy: -30 - Math.random() * 50,
+        life: 1, e: i % 2 ? "\u2B50" : "\u2728" });
+    }
+  }
+  function eatDish(i) {
+    var r = RECIPES[i];
+    if (!state.started || state.mode === "cook" || state.eatT > 0) return;
+    if (!(state.stock[i] > 0)) { say("You're out of " + r.name + ". Cook some more!"); return; }
+    state.stock[i]--; state.eaten++;
+    state.eatT = EAT_TIME; state.eatIdx = i; state.eatBites = 0;
+    state.goal = null; state.target = null;
+    renderShelf();
+    say((EAT_SOUND[r.name] || "Nom nom!") + " " + r.e);
+  }
+  function gotoRecipe(step, auto) {
+    var wrapped = auto && state.recipe === RECIPES.length - 1;
+    state.recipe = (state.recipe + step + RECIPES.length) % RECIPES.length;
+    state.held = []; state.mode = "play"; state.cookAt = null; state.goal = null; state.target = null;
+    renderCard();
+    if (auto) say(wrapped ? "You cooked everything! Let's cook them all again." : "Next dish! Tap an ingredient to fetch it.");
+    else say("New recipe: " + recipe().name + ". Tap an ingredient to fetch it.");
+  }
+  function enterRoom(door) {
+    var from = state.room, back = null;
+    (DOORS[door.to] || []).forEach(function (d) { if (d.to === from) back = d; });
+    state.room = door.to;
+    state.x = back ? back.stand.x : 180;
+    state.y = back ? back.stand.y : 380;
+    state.target = null; state.fade = 1;
+    renderCard();
+    say("Welcome to the " + ROOMS[door.to].name + "!");
+  }
+  function arrive() {
+    var g = state.goal; state.goal = null;
+    if (!g) return;
+    if (g.type === "item") pick(g.id);
+    else if (g.type === "station") useStation(g.id);
+    else if (g.type === "door") enterRoom(g.door);
+  }
+
+  /* ---------- input ---------- */
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function inBox(px, py, b) { return px > b.x && px < b.x + b.w && py > b.y && py < b.y + b.h; }
+  canvas.addEventListener("pointerdown", function (e) {
+    if (!state.started || state.mode !== "play" || state.eatT > 0) return;
+    var r = canvas.getBoundingClientRect();
+    var px = (e.clientX - r.left) * W / r.width;
+    var py = (e.clientY - r.top) * H / r.height;
+    var hit = null, hitStation = null, hitDoor = null;
+    Object.keys(ITEMS).forEach(function (id) {
+      var it = ITEMS[id];
+      if (it.room === state.room && Math.abs(px - it.x) < 24 && Math.abs(py - it.y) < 24) hit = id;
+    });
+    Object.keys(STATIONS).forEach(function (id) {
+      if (STATIONS[id].room === state.room && inBox(px, py, STATIONS[id].box)) hitStation = STATIONS[id];
+    });
+    (DOORS[state.room] || []).forEach(function (d) { if (inBox(px, py, d.box)) hitDoor = d; });
+    if (hit) {
+      var it = ITEMS[hit];
+      state.goal = { type: "item", id: hit };
+      state.target = { x: it.x, y: it.y < 150 ? 128 : 312 };
+    } else if (hitStation) {
+      state.goal = { type: "station", id: hitStation.id };
+      state.target = { x: hitStation.stand.x, y: hitStation.stand.y };
+    } else if (hitDoor) {
+      state.goal = { type: "door", door: hitDoor };
+      state.target = { x: hitDoor.stand.x, y: hitDoor.stand.y };
+    } else {
+      state.goal = null;
+      state.target = { x: clamp(px, 24, W - 24), y: clamp(py, 128, 545) };
+    }
+  });
+  prevBtn.addEventListener("click", function () { if (state.started && state.mode === "play") gotoRecipe(-1, false); });
+  nextBtn.addEventListener("click", function () { if (state.started && state.mode === "play") gotoRecipe(1, false); });
+
+  /* ---------- loop ---------- */
+  var last = 0;
+  function frame(now) {
+    var dt = Math.min(0.05, (now - last) / 1000 || 0);
+    last = now;
+    state.t += dt;
+    var moving = false;
+    if (state.started && state.target && state.mode === "play" && state.eatT <= 0) {
+      var dx = state.target.x - state.x, dy = state.target.y - state.y;
+      var d = Math.sqrt(dx * dx + dy * dy), step = 120 * dt;
+      if (d <= step) {
+        state.x = state.target.x; state.y = state.target.y; state.target = null; arrive();
+      } else {
+        state.x += dx / d * step; state.y += dy / d * step; moving = true;
+      }
+    }
+    state.moving += ((moving ? 1 : 0) - state.moving) * Math.min(1, dt * 12);
+    if (state.mode === "cook") { state.timer -= dt; if (state.timer <= 0) finishCooking(); }
+    else if (state.mode === "done") { state.timer -= dt; if (state.timer <= 0) gotoRecipe(1, true); }
+    if (state.fade > 0) state.fade = Math.max(0, state.fade - dt * 3);
+    if (state.eatT > 0) {
+      state.eatT = Math.max(0, state.eatT - dt);
+      var ep = 1 - state.eatT / EAT_TIME, bites = Math.min(3, Math.floor(ep * 3.2)), q;
+      while (state.eatBites < bites) {
+        state.eatBites++;
+        for (q = 0; q < 4; q++) sparkles.push({ x: state.x + (Math.random() - 0.5) * 22, y: state.y - 38, vy: -20 - Math.random() * 30, life: 0.8, e: "\u2728" });
+      }
+      if (state.eatT === 0) {
+        for (q = 0; q < 8; q++) sparkles.push({ x: state.x + (Math.random() - 0.5) * 50, y: state.y - 50, vy: -30 - Math.random() * 40, life: 1, e: q % 2 ? "\uD83D\uDC96" : "\uD83D\uDE0B" });
+        say("Yum! That was so good!");
+      }
+    }
+    sparkles.forEach(function (s) { s.y += s.vy * dt; s.life -= dt * 0.7; });
+    sparkles = sparkles.filter(function (s) { return s.life > 0; });
+
+    ctx.drawImage(bgFor(state.room), 0, 0, W, H);
+    drawItems(); drawStations(); drawAmbient();
+    if (state.started) {
+      var swing = Math.sin(state.t * 12) * 0.6 * state.moving;
+      var hop = Math.abs(Math.sin(state.t * 12)) * 2.5 * state.moving;
+      ell(state.x, state.y + 1, 15 - hop * 0.6, 5, "rgba(0,0,0,.25)");
+      drawCharacter(state.x, state.y - hop, swing);
+      drawHeld(state.x, state.y - hop);
+      if (state.eatT > 0) {
+        var pe = 1 - state.eatT / EAT_TIME, sc = 1 - Math.min(3, Math.floor(pe * 3.2)) * 0.3 - (pe * 3.2 % 1) * 0.1;
+        text(RECIPES[state.eatIdx].e, state.x, state.y - 38 + Math.sin(state.t * 20) * 2, Math.max(8, 30 * sc));
+      }
+    }
+    drawSparkles();
+    if (state.fade > 0) {
+      ctx.globalAlpha = state.fade; ctx.fillStyle = "#134e4a"; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1;
+    }
+    requestAnimationFrame(frame);
+  }
+
+  function start() {
+    if (state.started) return;
+    state.started = true;
+    renderShelf();
+    renderCard();
+    say("Tap an ingredient to walk over and pick it up. Use the doors to visit other rooms.");
+  }
+  setTimeout(start, 1000);
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
