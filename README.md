@@ -50,6 +50,10 @@ A folder in `worlds/` with a lowercase-and-dashes name, containing:
 
 `name` is up to 40 characters, `icon` is one emoji, `description` is up to 140 characters, `author` is optional.
 
+### Where your world sits on the map
+
+`map.json` (owned by the repo owner) says which galaxy and ring each world is in. Ring 1 fits 6 worlds, ring 2 fits 12, and so on. You don't need to touch it. A new world that isn't listed yet goes on the outermost ring automatically, so it never pushes anyone else outward. The owner can pin a world to a place, or move it to another ring or galaxy, by editing `map.json`.
+
 ### Getting the player's character
 
 The map sends the player's character to your world with a browser message:

@@ -125,6 +125,49 @@ if (fs.existsSync(worldRoot)) {
   }
 }
 
+// ---------- map layout ----------
+// map.json (owned by the repo owner) says which galaxy and ring each world sits in. Ring 1 holds up to 6 worlds,
+// ring 2 up to 12, and so on. A world that is not listed yet goes on the outermost ring of the first galaxy
+// (a new ring if it is full), so new worlds never push anyone already on the map outward.
+// To pin a world, or move it to another ring or galaxy, edit map.json.
+const ringCap = (i) => 6 * (i + 1);
+const worldIds = new Set(worlds.map((w) => w.id));
+const galaxies = [];
+const placed = new Set();
+const mapFile = readJSON(path.join(root, "map.json"));
+if (!mapFile || !Array.isArray(mapFile.galaxies)) {
+  flag('map.json is missing or invalid (it needs a "galaxies" list). Placing worlds automatically.');
+} else {
+  for (const g of mapFile.galaxies) {
+    if (!g || typeof g.id !== "string" || !/^[a-z0-9][a-z0-9-]*$/.test(g.id) || typeof g.name !== "string" || !g.name.trim() || !Array.isArray(g.rings)) {
+      flag("map.json: each galaxy needs a lowercase-dashes id, a name, and a list of rings, skipped"); continue;
+    }
+    const rings = [];
+    g.rings.forEach((ring, i) => {
+      const ids = [];
+      for (const id of Array.isArray(ring) ? ring : []) {
+        if (typeof id !== "string") continue;
+        if (placed.has(id)) { flag(`map.json: "${id}" is placed more than once, ignoring the extra`); continue; }
+        if (!worldIds.has(id)) continue;   // listed but not on the map right now
+        placed.add(id); ids.push(id);
+      }
+      if (ids.length > ringCap(i)) flag(`map.json: ring ${i + 1} of "${g.id}" holds ${ids.length} worlds but fits ${ringCap(i)}`);
+      rings.push(ids);
+    });
+    galaxies.push({ id: g.id, name: g.name.trim().slice(0, 60), rings });
+  }
+}
+if (!galaxies.length) galaxies.push({ id: "home", name: "The HART Universe", rings: [] });
+const autoPlaced = worlds.map((w) => w.id).filter((id) => !placed.has(id));
+for (const id of autoPlaced) {
+  const rings = galaxies[0].rings;
+  if (!rings.length || rings[rings.length - 1].length >= ringCap(rings.length - 1)) rings.push([]);
+  rings[rings.length - 1].push(id);
+}
+if (autoPlaced.length) console.log(`Placed on the outer ring automatically (add to map.json to pin): ${autoPlaced.join(", ")}`);
+const order = galaxies.flatMap((g) => g.rings.flat());
+worlds.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+
 // ---------- write dist/ ----------
 fs.rmSync(dist, { recursive: true, force: true });
 fs.mkdirSync(dist, { recursive: true });
@@ -140,7 +183,7 @@ const headers = fs.existsSync(headersFile) ? fs.readFileSync(headersFile, "utf8"
 const needed = ["/worlds/*", "connect-src 'none'", "sandbox allow-scripts", "frame-ancestors 'self'"];
 for (const n of needed) if (!headers.includes(n)) flag(`_headers is missing "${n}". The security headers must stay in place.`);
 if (headers) fs.writeFileSync(path.join(dist, "_headers"), headers);
-fs.writeFileSync(path.join(dist, "manifest.json"), JSON.stringify({ built: new Date().toISOString(), characters, worlds }));
+fs.writeFileSync(path.join(dist, "manifest.json"), JSON.stringify({ built: new Date().toISOString(), characters, worlds, galaxies }));
 
 console.log(`Built dist/: ${characters.length} character(s), ${worlds.length} world(s).`);
 if (problems.length) console.log(`${problems.length} thing(s) flagged above.`);

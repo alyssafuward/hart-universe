@@ -1,0 +1,18 @@
+{
+  "galaxies": [
+    {
+      "id": "home",
+      "name": "The HART Universe",
+      "rings": [
+        [
+          "artie-den",
+          "candy-cane-sky",
+          "glow-aquarium",
+          "heart-lake-adventure",
+          "record-room",
+          "starter-garden"
+        ]
+      ]
+    }
+  ]
+}
