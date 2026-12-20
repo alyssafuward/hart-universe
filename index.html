@@ -91,6 +91,7 @@ const viewer = document.getElementById("viewer");
 let characters = [];
 let chosen = null;   // the character picked in the Common Room
 let worlds = [];
+let homeRings = null;   // ring layout of the first galaxy, from map.json via the manifest
 let current = null;
 
 function okCharacter(d){
@@ -194,9 +195,15 @@ function orbit(t){
 function layout(){
   cancelAnimationFrame(orbitFrame); orbiters = [];
   mapEl.innerHTML = "";
-  const rings = [];
-  let left = worlds.slice(), k = 1;
-  while(left.length){ rings.push(left.splice(0, 6*k)); k++; }
+  let rings = [];
+  if(homeRings){
+    const byId = {}; worlds.forEach(w => { byId[w.id] = w; });
+    rings = homeRings.map(r => r.map(id => byId[id]).filter(Boolean));
+    while(rings.length && !rings[rings.length-1].length) rings.pop();
+  } else {   // older manifest without a layout: fill rings in order
+    let left = worlds.slice(), k = 1;
+    while(left.length){ rings.push(left.splice(0, 6*k)); k++; }
+  }
   const radius = k => 190 + 170*(k-1);
   const maxR = rings.length ? radius(rings.length) : 0;
   const size = Math.max(420, 2*(maxR + 100));
@@ -271,6 +278,7 @@ fetch("manifest.json")
   .then(r => r.ok ? r.json() : Promise.reject())
   .then(m => {
     worlds = m.worlds || [];
+    homeRings = m.galaxies && m.galaxies[0] && Array.isArray(m.galaxies[0].rings) ? m.galaxies[0].rings : null;
     fillPicker((m.characters || []).filter(okCharacter));
     layout();
   })
