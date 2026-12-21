@@ -5,39 +5,58 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cozy Kitchen</title>
 <style>
-  html, body { margin: 0; min-height: 100%; background: radial-gradient(ellipse at 50% 0%, #1d6b64 0%, #134e4a 55%, #0b3330 100%) fixed; color: #1f2933;
+  html, body { margin: 0; height: 100%; overflow: hidden; background: radial-gradient(ellipse at 50% 0%, #1d6b64 0%, #134e4a 55%, #0b3330 100%) fixed; color: #1f2933;
     font-family: ui-rounded, "Trebuchet MS", system-ui, -apple-system, "Segoe UI", sans-serif; }
-  #app { max-width: 420px; margin: 0 auto; padding: 10px; box-sizing: border-box; }
-  #card { background: linear-gradient(#ffffff, #fff7f2); border: 4px solid #e4472b; border-radius: 16px; box-shadow: 0 4px 14px rgba(0,0,0,.28); padding: 8px 12px; text-align: center; }
+  #app { position: fixed; inset: 0; box-sizing: border-box; padding: 8px; display: grid; gap: 6px; }
+  #card { grid-area: card; background: linear-gradient(#ffffff, #fff7f2); border: 4px solid #e4472b; border-radius: 16px; box-shadow: 0 4px 14px rgba(0,0,0,.28); padding: 6px 10px; text-align: center; }
   #bar { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
   #bar button { border: 0; background: #f1f5f4; border-radius: 10px; font-size: 18px; width: 40px; height: 36px;
     color: #1f2933; cursor: pointer; touch-action: manipulation; }
   #bar button:disabled { opacity: 0.35; cursor: default; }
-  #title { font-size: 20px; font-weight: 700; flex: 1; }
-  #need { display: flex; justify-content: center; gap: 14px; margin-top: 4px; font-size: 26px; }
+  #title { font-size: 18px; font-weight: 700; flex: 1; }
+  #need { display: flex; justify-content: center; gap: 10px; margin-top: 3px; font-size: 22px; }
   #need span { display: inline-block; padding: 2px 8px; border-radius: 10px; background: #f1f5f4; }
   #need span.got { background: #c9f2d4; }
-  #where { margin-top: 4px; font-size: 12px; color: #52606d; }
-  #msg { min-height: 24px; margin: 8px 4px; text-align: center; font-size: 16px; color: #f0fdfa; }
-  #shelf { margin-top: 10px; background: #f0fdfa; border: 4px solid #0f3d3a; border-radius: 16px; padding: 8px 10px; }
-  #shelfTitle { font-size: 15px; font-weight: 700; text-align: center; margin-bottom: 6px; }
-  #dishes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-  .dish { position: relative; background: #fff; border-radius: 10px; padding: 4px 2px; text-align: center; min-height: 58px; }
-  .dish .de { font-size: 26px; line-height: 32px; }
-  .dish .dn { font-size: 10px; line-height: 12px; color: #52606d; }
+  #where { margin-top: 3px; font-size: 11px; color: #52606d; }
+  #msg { grid-area: msg; min-height: 20px; margin: 0 4px; text-align: center; font-size: 14px; line-height: 1.25; color: #f0fdfa; }
+  #stage { grid-area: stage; position: relative; min-width: 0; min-height: 0; display: flex; align-items: center; justify-content: center; }
+  #frame { flex: none; border: 4px solid #0f3d3a; border-radius: 16px; overflow: hidden; line-height: 0; background: #cfeee0; box-shadow: 0 6px 18px rgba(0,0,0,.35); }
+  canvas { display: block; touch-action: manipulation; }
+  #shelf { grid-area: shelf; background: #f0fdfa; border: 4px solid #0f3d3a; border-radius: 16px; padding: 4px 8px 6px; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+  #shelfTitle { font-size: 12px; font-weight: 700; text-align: center; margin-bottom: 4px; }
+  #dishes { display: flex; gap: 6px; overflow-x: auto; padding: 3px 2px 2px; -webkit-overflow-scrolling: touch; }
+  .dish { position: relative; flex: 0 0 56px; background: #fff; border-radius: 10px; padding: 3px 2px; text-align: center; min-height: 50px; cursor: default; user-select: none; -webkit-user-select: none; }
+  .dish .de { font-size: 24px; line-height: 28px; }
+  .dish .dn { font-size: 9px; line-height: 11px; color: #52606d; }
   .dish .dc { position: absolute; top: 2px; right: 4px; font-size: 11px; font-weight: 700; color: #0f766e; }
   .dish.has { cursor: pointer; box-shadow: 0 0 0 2px #34d399; }
   .dish.has:active { transform: scale(.96); }
-  .dish { cursor: default; user-select: none; -webkit-user-select: none; }
-  .dish.has, .dish:not(.locked) { cursor: pointer; }
-  #shelfHint { margin-top: 6px; font-size: 12px; text-align: center; color: #52606d; }
   .dish.locked { background: #e6efed; }
   .dish.locked .de { opacity: 0.35; filter: grayscale(1); }
-  canvas { width: 100%; height: auto; display: block; border-radius: 16px; border: 4px solid #0f3d3a; box-shadow: 0 6px 18px rgba(0,0,0,.35);
-    touch-action: manipulation; background: #cfeee0; }
+  #shelfHint { display: none; margin-top: 6px; font-size: 12px; text-align: center; color: #52606d; }
+
+  /* phone / tall layout: recipe bar on top, kitchen fills the middle, dish shelf along the bottom */
+  body.tall #app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-areas: "card" "msg" "stage" "shelf"; }
+
+  /* desktop / wide layout: big kitchen on the left, recipe, message and dishes in a side panel */
+  body.wide #app { grid-template-columns: minmax(0, 1fr) clamp(260px, 26vw, 340px); grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-areas: "stage card" "stage msg" "stage shelf"; gap: 10px 16px; padding: 14px; }
+  body.wide #card { padding: 8px 12px; }
+  body.wide #title { font-size: 20px; }
+  body.wide #need { font-size: 28px; gap: 14px; margin-top: 6px; }
+  body.wide #where { font-size: 12px; margin-top: 6px; }
+  body.wide #msg { font-size: 16px; min-height: 44px; margin: 0 2px; padding: 10px 12px; background: rgba(255,255,255,.10); border-radius: 12px; display: flex; align-items: center; justify-content: center; }
+  body.wide #shelf { padding: 8px 10px; }
+  body.wide #shelfTitle { font-size: 15px; margin-bottom: 8px; }
+  body.wide #dishes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; overflow-x: hidden; overflow-y: auto; flex: 1; min-height: 0; align-content: start; }
+  body.wide .dish { flex: none; min-height: 62px; }
+  body.wide .dish .de { font-size: 28px; line-height: 34px; }
+  body.wide .dish .dn { font-size: 10px; line-height: 12px; }
+  body.wide #shelfHint { display: block; }
 </style>
 </head>
-<body>
+<body class="tall">
 <div id="app">
   <div id="card">
     <div id="bar">
@@ -49,7 +68,7 @@
     <div id="where"></div>
   </div>
   <div id="msg">Getting your character ready...</div>
-  <canvas id="c" width="360" height="560"></canvas>
+  <div id="stage"><div id="frame"><canvas id="c" width="360" height="560"></canvas></div></div>
   <div id="shelf">
     <div id="shelfTitle"></div>
     <div id="dishes"></div>
@@ -78,58 +97,89 @@
     garden:  { name: "Garden",  floor: ["#b9e4a0", "#a8d98d"], wall: "#6fbf73", wallLine: "#4f9a56" },
     bakery:  { name: "Bakery",  floor: ["#ffe9d6", "#ffd9bf"], wall: "#ffc2d1", wallLine: "#f48fb1" }
   };
-  var DOORS = {
-    kitchen: [
-      { to: "garden", e: "\uD83C\uDF33", label: "Garden", box: { x: 8,   y: 300, w: 56, h: 84 }, stand: { x: 86,  y: 342 } },
-      { to: "bakery", e: "\uD83E\uDD56", label: "Bakery", box: { x: 296, y: 304, w: 56, h: 84 }, stand: { x: 270, y: 350 } }
-    ],
-    garden: [
-      { to: "kitchen", e: "\uD83C\uDF73", label: "Kitchen", box: { x: 8, y: 300, w: 56, h: 84 }, stand: { x: 86, y: 342 } }
-    ],
-    bakery: [
-      { to: "kitchen", e: "\uD83C\uDF73", label: "Kitchen", box: { x: 296, y: 304, w: 56, h: 84 }, stand: { x: 270, y: 350 } }
-    ]
+  /* ---------- layouts: "tall" is for phones, "wide" is for desktop and landscape ---------- */
+  var DOOR_META = { garden: { e: "\uD83C\uDF33", label: "Garden" }, bakery: { e: "\uD83E\uDD56", label: "Bakery" }, kitchen: { e: "\uD83C\uDF73", label: "Kitchen" } };
+  function B(x, y) { return { x: x, y: y, w: 56, h: 84 }; }
+  var VEG_TALL = [40, 105, 170, 235, 300], VEG_WIDE = [90, 230, 370, 510, 650];
+  var LAYOUTS = {
+    tall: {
+      W: 360, H: 560, minY: 128, maxY: 545, startX: 180, startY: 380, speed: 120,
+      pantry: { x: 150, y: 8, w: 202, h: 104 }, table: { x: 206, y: 218, w: 140, h: 76 }, window: null, rack: null,
+      rugs: { kitchen: [180, 345, 98, 40], bakery: [170, 300, 92, 36] },
+      stationY: 442, standDy: -30, stationX: { board: 8, pot: 130, blender: 252, oven: 130, grill: 130 },
+      doors: {
+        kitchen: [["garden", B(8, 300), { x: 86, y: 342 }], ["bakery", B(296, 304), { x: 270, y: 350 }]],
+        garden:  [["kitchen", B(8, 300), { x: 86, y: 342 }]],
+        bakery:  [["kitchen", B(296, 304), { x: 270, y: 350 }]]
+      },
+      pos: { milk: [35, 60], cheese: [70, 60], egg: [105, 60], flour: [200, 60], bread: [245, 60], sauce: [290, 60],
+        strawberry: [232, 255], banana: [270, 255], apple: [308, 255],
+        tomato: [VEG_TALL[0], 60], lettuce: [VEG_TALL[1], 60], carrot: [VEG_TALL[2], 60], cucumber: [VEG_TALL[3], 60], corn: [VEG_TALL[4], 60],
+        basil: [232, 255], mushroom: [270, 255], potato: [308, 255],
+        butter: [VEG_TALL[0], 60], honey: [VEG_TALL[1], 60], chocolate: [VEG_TALL[2], 60], blueberry: [VEG_TALL[3], 60], lemon: [VEG_TALL[4], 60] },
+      row: VEG_TALL,
+      stones: [[112, 354], [136, 374], [158, 394], [178, 412]],
+      avoid: [[0, 280, 90, 130], [210, 200, 150, 110], [110, 430, 130, 110], [90, 330, 110, 100]],
+      bf: [120, 175, 215], grass: 150, flowers: 40
+    },
+    wide: {
+      W: 720, H: 480, minY: 128, maxY: 465, startX: 360, startY: 300, speed: 150,
+      pantry: { x: 150, y: 8, w: 202, h: 104 }, table: { x: 470, y: 238, w: 150, h: 76 },
+      window: { x: 372, y: 8, w: 200, h: 104 }, rack: { x: 592, y: 8, w: 120, h: 104 },
+      rugs: { kitchen: [330, 262, 120, 44], bakery: [360, 262, 120, 44] },
+      stationY: 376, standDy: -30, stationX: { board: 150, pot: 310, blender: 470, oven: 310, grill: 310 },
+      doors: {
+        kitchen: [["garden", B(8, 210), { x: 86, y: 262 }], ["bakery", B(656, 210), { x: 634, y: 262 }]],
+        garden:  [["kitchen", B(8, 210), { x: 86, y: 262 }]],
+        bakery:  [["kitchen", B(656, 210), { x: 634, y: 262 }]]
+      },
+      pos: { milk: [35, 60], cheese: [70, 60], egg: [105, 60], flour: [200, 60], bread: [245, 60], sauce: [290, 60],
+        strawberry: [500, 275], banana: [545, 275], apple: [590, 275],
+        tomato: [VEG_WIDE[0], 60], lettuce: [VEG_WIDE[1], 60], carrot: [VEG_WIDE[2], 60], cucumber: [VEG_WIDE[3], 60], corn: [VEG_WIDE[4], 60],
+        basil: [500, 275], mushroom: [545, 275], potato: [590, 275],
+        butter: [VEG_WIDE[0], 60], honey: [VEG_WIDE[1], 60], chocolate: [VEG_WIDE[2], 60], blueberry: [VEG_WIDE[3], 60], lemon: [VEG_WIDE[4], 60] },
+      row: VEG_WIDE,
+      stones: [[118, 282], [170, 298], [222, 314], [274, 328], [326, 340]],
+      avoid: [[0, 215, 100, 125], [455, 225, 180, 105], [290, 360, 140, 110], [100, 265, 250, 95]],
+      bf: [300, 220, 275], grass: 300, flowers: 80
+    }
   };
+  var LAY = LAYOUTS.tall, layoutName = "tall";
+  var DOORS = {};
   var ITEMS = {
     /* kitchen */
-    milk:       { room: "kitchen", e: "\uD83E\uDD5B", n: "milk",         x: 35,  y: 60 },
-    cheese:     { room: "kitchen", e: "\uD83E\uDDC0", n: "cheese",       x: 70,  y: 60 },
-    egg:        { room: "kitchen", e: "\uD83E\uDD5A", n: "egg",          x: 105, y: 60 },
-    flour:      { room: "kitchen", e: "\uD83C\uDF3E", n: "flour",        x: 200, y: 60 },
-    bread:      { room: "kitchen", e: "\uD83C\uDF5E", n: "bread",        x: 245, y: 60 },
-    sauce:      { room: "kitchen", e: "\uD83E\uDD6B", n: "tomato sauce", x: 290, y: 60 },
-    strawberry: { room: "kitchen", e: "\uD83C\uDF53", n: "strawberry",   x: 232, y: 255 },
-    banana:     { room: "kitchen", e: "\uD83C\uDF4C", n: "banana",       x: 270, y: 255 },
-    apple:      { room: "kitchen", e: "\uD83C\uDF4E", n: "apple",        x: 308, y: 255 },
+    milk:       { room: "kitchen", e: "\uD83E\uDD5B", n: "milk" },
+    cheese:     { room: "kitchen", e: "\uD83E\uDDC0", n: "cheese" },
+    egg:        { room: "kitchen", e: "\uD83E\uDD5A", n: "egg" },
+    flour:      { room: "kitchen", e: "\uD83C\uDF3E", n: "flour" },
+    bread:      { room: "kitchen", e: "\uD83C\uDF5E", n: "bread" },
+    sauce:      { room: "kitchen", e: "\uD83E\uDD6B", n: "tomato sauce" },
+    strawberry: { room: "kitchen", e: "\uD83C\uDF53", n: "strawberry" },
+    banana:     { room: "kitchen", e: "\uD83C\uDF4C", n: "banana" },
+    apple:      { room: "kitchen", e: "\uD83C\uDF4E", n: "apple" },
     /* garden */
-    tomato:     { room: "garden",  e: "\uD83C\uDF45", n: "tomato",       x: 40,  y: 60 },
-    lettuce:    { room: "garden",  e: "\uD83E\uDD6C", n: "lettuce",      x: 105, y: 60 },
-    carrot:     { room: "garden",  e: "\uD83E\uDD55", n: "carrot",       x: 170, y: 60 },
-    cucumber:   { room: "garden",  e: "\uD83E\uDD52", n: "cucumber",     x: 235, y: 60 },
-    corn:       { room: "garden",  e: "\uD83C\uDF3D", n: "corn",         x: 300, y: 60 },
-    basil:      { room: "garden",  e: "\uD83C\uDF3F", n: "basil",        x: 232, y: 255 },
-    mushroom:   { room: "garden",  e: "\uD83C\uDF44", n: "mushroom",     x: 270, y: 255 },
-    potato:     { room: "garden",  e: "\uD83E\uDD54", n: "potato",       x: 308, y: 255 },
+    tomato:     { room: "garden",  e: "\uD83C\uDF45", n: "tomato" },
+    lettuce:    { room: "garden",  e: "\uD83E\uDD6C", n: "lettuce" },
+    carrot:     { room: "garden",  e: "\uD83E\uDD55", n: "carrot" },
+    cucumber:   { room: "garden",  e: "\uD83E\uDD52", n: "cucumber" },
+    corn:       { room: "garden",  e: "\uD83C\uDF3D", n: "corn" },
+    basil:      { room: "garden",  e: "\uD83C\uDF3F", n: "basil" },
+    mushroom:   { room: "garden",  e: "\uD83C\uDF44", n: "mushroom" },
+    potato:     { room: "garden",  e: "\uD83E\uDD54", n: "potato" },
     /* bakery */
-    butter:     { room: "bakery",  e: "\uD83E\uDDC8", n: "butter",       x: 40,  y: 60 },
-    honey:      { room: "bakery",  e: "\uD83C\uDF6F", n: "honey",        x: 105, y: 60 },
-    chocolate:  { room: "bakery",  e: "\uD83C\uDF6B", n: "chocolate",    x: 170, y: 60 },
-    blueberry:  { room: "bakery",  e: "\uD83E\uDED0", n: "blueberry",    x: 235, y: 60 },
-    lemon:      { room: "bakery",  e: "\uD83C\uDF4B", n: "lemon",        x: 300, y: 60 }
+    butter:     { room: "bakery",  e: "\uD83E\uDDC8", n: "butter" },
+    honey:      { room: "bakery",  e: "\uD83C\uDF6F", n: "honey" },
+    chocolate:  { room: "bakery",  e: "\uD83C\uDF6B", n: "chocolate" },
+    blueberry:  { room: "bakery",  e: "\uD83E\uDED0", n: "blueberry" },
+    lemon:      { room: "bakery",  e: "\uD83C\uDF4B", n: "lemon" }
   };
   var STATIONS = {
-    board:   { room: "kitchen", name: "Cutting board", e: "\uD83D\uDD2A",       box: { x: 8,   y: 442, w: 100, h: 84 }, fill: "#d9c3a5", line: "#8d7550" },
-    pot:     { room: "kitchen", name: "Cooking pot",   e: "\uD83C\uDF72",       box: { x: 130, y: 442, w: 100, h: 84 }, fill: "#9aa5b1", line: "#5f6b78" },
-    blender: { room: "kitchen", name: "Blender",       e: "\uD83E\uDD64",       box: { x: 252, y: 442, w: 100, h: 84 }, fill: "#c7d2dc", line: "#5f6b78" },
-    oven:    { room: "bakery",  name: "Oven",          e: "\u2668\uFE0F",       box: { x: 130, y: 442, w: 100, h: 84 }, fill: "#c9b3a6", line: "#7a655c" },
-    grill:   { room: "garden",  name: "Grill",         e: "\uD83D\uDD25",       box: { x: 130, y: 442, w: 100, h: 84 }, fill: "#7b8794", line: "#323f4b" }
+    board:   { room: "kitchen", name: "Cutting board", e: "\uD83D\uDD2A", fill: "#d9c3a5", line: "#8d7550" },
+    pot:     { room: "kitchen", name: "Cooking pot",   e: "\uD83C\uDF72", fill: "#9aa5b1", line: "#5f6b78" },
+    blender: { room: "kitchen", name: "Blender",       e: "\uD83E\uDD64", fill: "#c7d2dc", line: "#5f6b78" },
+    oven:    { room: "bakery",  name: "Oven",          e: "\u2668\uFE0F", fill: "#c9b3a6", line: "#7a655c" },
+    grill:   { room: "garden",  name: "Grill",         e: "\uD83D\uDD25", fill: "#7b8794", line: "#323f4b" }
   };
-  Object.keys(STATIONS).forEach(function (id) {
-    var s = STATIONS[id];
-    s.id = id;
-    s.cx = s.box.x + s.box.w / 2;
-    s.stand = { x: s.cx, y: 412 };
-  });
   var RECIPES = [
     { name: "Pancakes",            e: "\uD83E\uDD5E", at: "pot",     need: ["flour", "egg", "milk"] },
     { name: "Pizza",               e: "\uD83C\uDF55", at: "pot",     need: ["flour", "sauce", "cheese"] },
@@ -267,10 +317,7 @@
   }
 
   /* ---------- scene ---------- */
-  var DPR = Math.min(2, window.devicePixelRatio || 1);
-  canvas.width = W * DPR;
-  canvas.height = H * DPR;
-  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  var RES = 1; /* canvas pixels per logical unit, set by fit() */
 
   function rand(seed) {
     return function () {
@@ -358,7 +405,7 @@
     ctx.strokeStyle = "rgba(0,0,0,.07)"; ctx.lineWidth = 1;
     for (tx = 0; tx <= W; tx += 40) { ctx.beginPath(); ctx.moveTo(tx + 0.5, 118); ctx.lineTo(tx + 0.5, H); ctx.stroke(); }
     for (ty = 120; ty <= H; ty += 40) { ctx.beginPath(); ctx.moveTo(0, ty + 0.5); ctx.lineTo(W, ty + 0.5); ctx.stroke(); }
-    var g = ctx.createRadialGradient(180, 340, 20, 180, 340, 300);
+    var g = ctx.createRadialGradient(W / 2, H * 0.607, 20, W / 2, H * 0.607, W * 0.83);
     g.addColorStop(0, "rgba(255,255,255,.22)"); g.addColorStop(1, "rgba(255,255,255,0)");
     ctx.fillStyle = g; ctx.fillRect(0, 118, W, H - 118);
   }
@@ -375,7 +422,34 @@
     ctx.setLineDash([]);
   }
 
+  function paintWindow(w) {
+    wood(w.x, w.y, w.w, w.h, 12, "#e8b983", "#c98f55", "#9a6633");
+    var ix = w.x + 8, iy = w.y + 8, iw = w.w - 16, ih = w.h - 16;
+    ctx.save(); rrPath(ix, iy, iw, ih, 6); ctx.clip();
+    ctx.fillStyle = lin(0, iy, 0, iy + ih, [[0, "#a9dcff"], [1, "#e6f7ff"]]); ctx.fillRect(ix, iy, iw, ih);
+    ell(ix + iw * 0.75, iy + 26, 13, 13, "#ffe27a");
+    ctx.globalAlpha = 0.9; ell(ix + 46, iy + 30, 22, 8, "#fff"); ell(ix + 62, iy + 26, 16, 8, "#fff"); ctx.globalAlpha = 1;
+    ctx.fillStyle = "#7cc47f"; ctx.beginPath(); ctx.ellipse(ix + 40, iy + ih + 12, 90, 34, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#5fae66"; ctx.beginPath(); ctx.ellipse(ix + iw - 20, iy + ih + 18, 100, 34, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    ctx.strokeStyle = "#c98f55"; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(w.x + w.w / 2, iy); ctx.lineTo(w.x + w.w / 2, iy + ih); ctx.moveTo(ix, iy + ih / 2); ctx.lineTo(ix + iw, iy + ih / 2); ctx.stroke();
+    rr(ix - 4, iy + ih - 2, iw + 8, 8, 3, "#e8b983", "#9a6633", 1.5);
+  }
+  function paintRack(k) {
+    wood(k.x, k.y, k.w, k.h, 12, "#c58d52", "#9a6633", "#6e4522");
+    rr(k.x + 8, k.y + 8, k.w - 16, k.h - 16, 8, lin(0, k.y + 8, 0, k.y + k.h - 8, [[0, "#fff6e8"], [1, "#ffe3c2"]]));
+    rr(k.x + 12, k.y + 26, k.w - 24, 5, 2, "#8d6a3f", "#5c4325", 1);
+    [0.2, 0.5, 0.8].forEach(function (f, n) {
+      var hx = k.x + k.w * f;
+      ctx.strokeStyle = "#8d6a3f"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(hx, k.y + 28); ctx.lineTo(hx, k.y + 42); ctx.stroke();
+      text(["\uD83E\uDD44", "\uD83C\uDF74", "\uD83E\uDD63"][n], hx, k.y + 58, 22);
+    });
+    plate(k.x + k.w / 2, k.y + 90, "Utensils", 10);
+  }
+
   function paintKitchen() {
+    var P = LAY.pantry, T = LAY.table, RG = LAY.rugs.kitchen;
     /* wall */
     ctx.fillStyle = lin(0, 0, 0, 118, [[0, "#ffeaad"], [1, "#ffd36b"]]); ctx.fillRect(0, 0, W, 118);
     ctx.fillStyle = "rgba(255,255,255,.17)";
@@ -386,7 +460,7 @@
     for (var ty = 84; ty < 112; ty += 14) { ctx.beginPath(); ctx.moveTo(0, ty); ctx.lineTo(W, ty); ctx.stroke(); }
     ctx.fillStyle = lin(0, 112, 0, 118, [[0, "#d9a066"], [1, "#9a6633"]]); ctx.fillRect(0, 112, W, 6);
     wallShadow();
-    rug(180, 345, 98, 40, "#e8574a", "#fff4e0");
+    rug(RG[0], RG[1], RG[2], RG[3], "#e8574a", "#fff4e0");
     /* fridge, opened so you can see inside */
     soft(10, 4, 0.30);
     rr(8, 8, 128, 104, 12, lin(8, 8, 136, 8, [[0, "#dbe9f2"], [1, "#b6cddc"]]));
@@ -397,26 +471,30 @@
     rr(17, 90, 110, 13, 4, "rgba(150,205,225,.45)", "rgba(120,170,195,.5)", 1);
     plate(72, 22, "Fridge", 12);
     /* pantry */
-    wood(150, 8, 202, 104, 12, "#c58d52", "#9a6633", "#6e4522");
-    rr(158, 16, 186, 88, 8, lin(0, 16, 0, 104, [[0, "#8a5a30"], [1, "#a8723f"]]));
-    rr(156, 80, 194, 9, 3, lin(0, 80, 0, 89, [[0, "#e9b273"], [1, "#b57d45"]]), "#7a4c27", 1.5);
-    plate(251, 24, "Pantry", 12);
+    wood(P.x, P.y, P.w, P.h, 12, "#c58d52", "#9a6633", "#6e4522");
+    rr(P.x + 8, 16, P.w - 16, 88, 8, lin(0, 16, 0, 104, [[0, "#8a5a30"], [1, "#a8723f"]]));
+    rr(P.x + 6, 80, P.w - 8, 9, 3, lin(0, 80, 0, 89, [[0, "#e9b273"], [1, "#b57d45"]]), "#7a4c27", 1.5);
+    plate(P.x + P.w / 2, 24, "Pantry", 12);
+    if (LAY.window) paintWindow(LAY.window);
+    if (LAY.rack) paintRack(LAY.rack);
     /* fruit table with gingham cloth */
-    wood(206, 218, 140, 76, 14, "#e8b983", "#c98f55", "#9a6633");
-    ctx.save(); rrPath(212, 238, 128, 50, 8); ctx.clip();
-    ctx.fillStyle = "#fffaf0"; ctx.fillRect(212, 238, 128, 50);
+    wood(T.x, T.y, T.w, T.h, 14, "#e8b983", "#c98f55", "#9a6633");
+    var cx0 = T.x + 6, cy0 = T.y + 20, cw = T.w - 12, ch = T.h - 26;
+    ctx.save(); rrPath(cx0, cy0, cw, ch, 8); ctx.clip();
+    ctx.fillStyle = "#fffaf0"; ctx.fillRect(cx0, cy0, cw, ch);
     ctx.fillStyle = "rgba(228,71,43,.30)";
-    for (var cx = 212; cx < 340; cx += 16) ctx.fillRect(cx, 238, 8, 50);
-    for (var cy = 238; cy < 288; cy += 16) ctx.fillRect(212, cy, 128, 8);
+    for (var cx = cx0; cx < cx0 + cw; cx += 16) ctx.fillRect(cx, cy0, 8, ch);
+    for (var cy = cy0; cy < cy0 + ch; cy += 16) ctx.fillRect(cx0, cy, cw, 8);
     ctx.restore();
-    rr(212, 238, 128, 50, 8, null, "rgba(180,60,40,.45)", 1.5);
-    plate(276, 230, "Fruit table", 11);
+    rr(cx0, cy0, cw, ch, 8, null, "rgba(180,60,40,.45)", 1.5);
+    plate(T.x + T.w / 2, T.y + 12, "Fruit table", 11);
   }
 
   function paintGarden() {
+    var T = LAY.table, row = LAY.row;
     ctx.fillStyle = lin(0, 0, 0, 118, [[0, "#8bd887"], [1, "#4e9a52"]]); ctx.fillRect(0, 0, W, 118);
-    var rnd = rand(7), i;
-    for (i = 0; i < 140; i++) {
+    var rnd = rand(7), i, sc = W / 360;
+    for (i = 0; i < 140 * sc; i++) {
       ctx.fillStyle = i % 2 ? "rgba(255,255,255,.13)" : "rgba(0,60,0,.13)";
       ctx.beginPath(); ctx.arc(rnd() * W, rnd() * 118, 2 + rnd() * 5, 0, Math.PI * 2); ctx.fill();
     }
@@ -425,21 +503,21 @@
     wallShadow();
     /* grass tufts */
     ctx.lineWidth = 1.5; ctx.lineCap = "round";
-    for (i = 0; i < 150; i++) {
+    for (i = 0; i < LAY.grass; i++) {
       var gx = rnd() * W, gy = 130 + rnd() * (H - 130);
       ctx.strokeStyle = i % 3 ? "rgba(60,130,60,.35)" : "rgba(255,255,255,.25)";
       ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(gx - 3, gy - 6); ctx.moveTo(gx, gy); ctx.lineTo(gx + 3, gy - 6); ctx.moveTo(gx, gy); ctx.lineTo(gx, gy - 8); ctx.stroke();
     }
     /* stepping stones to the grill */
-    [[112, 354], [136, 374], [158, 394], [178, 412]].forEach(function (p, k) {
+    LAY.stones.forEach(function (p, k) {
       ell(p[0], p[1] + 2, 15, 8, "rgba(0,0,0,.15)");
       ell(p[0], p[1], 15, 8, k % 2 ? "#d3ccba" : "#c7bfab");
       ctx.lineWidth = 1.5; ctx.strokeStyle = "#a39b86"; ctx.beginPath(); ctx.ellipse(p[0], p[1], 15, 8, 0, 0, Math.PI * 2); ctx.stroke();
     });
     /* flowers */
     var colors = ["#ff7aa8", "#ffd23f", "#ffffff", "#b388ff", "#ff9f43"];
-    var avoid = [[0, 280, 90, 130], [210, 200, 150, 110], [110, 430, 130, 110], [90, 330, 110, 100]];
-    for (i = 0; i < 40; i++) {
+    var avoid = LAY.avoid;
+    for (i = 0; i < LAY.flowers; i++) {
       var fx = 14 + rnd() * (W - 28), fy = 135 + rnd() * (H - 150), bad = false;
       avoid.forEach(function (a) { if (fx > a[0] && fx < a[0] + a[2] && fy > a[1] && fy < a[1] + a[3]) bad = true; });
       if (bad) continue;
@@ -453,36 +531,40 @@
       ell(fx, fy, 2.4, 2.4, "#f59e0b");
     }
     /* veggie patch raised bed */
-    wood(8, 8, 344, 104, 12, "#c58d52", "#8b5e3c", "#5e3d24");
-    rr(15, 15, 330, 90, 8, lin(0, 15, 0, 105, [[0, "#6b4226"], [1, "#4a2c17"]]));
+    wood(8, 8, W - 16, 104, 12, "#c58d52", "#8b5e3c", "#5e3d24");
+    rr(15, 15, W - 30, 90, 8, lin(0, 15, 0, 105, [[0, "#6b4226"], [1, "#4a2c17"]]));
     ctx.strokeStyle = "rgba(0,0,0,.18)"; ctx.lineWidth = 2;
-    [38, 74, 96].forEach(function (y) { ctx.beginPath(); ctx.moveTo(20, y); ctx.lineTo(340, y); ctx.stroke(); });
-    [40, 105, 170, 235, 300].forEach(function (x) {
+    [38, 74, 96].forEach(function (y) { ctx.beginPath(); ctx.moveTo(20, y); ctx.lineTo(W - 20, y); ctx.stroke(); });
+    row.forEach(function (x) {
       ell(x, 77, 24, 8, "#7b4e2e"); ell(x, 75, 20, 6, "#8d5c37");
     });
-    plate(180, 24, "Veggie patch", 12);
+    plate(W / 2, 24, "Veggie patch", 12);
     /* herb and mushroom bed */
-    wood(206, 218, 140, 76, 14, "#c58d52", "#8b5e3c", "#5e3d24");
-    rr(213, 225, 126, 62, 8, lin(0, 225, 0, 287, [[0, "#6b4226"], [1, "#4a2c17"]]));
-    [232, 270, 308].forEach(function (x) { ell(x, 272, 19, 7, "#7b4e2e"); ell(x, 270, 15, 5, "#8d5c37"); });
-    plate(276, 232, "Herb & mushroom bed", 10);
+    wood(T.x, T.y, T.w, T.h, 14, "#c58d52", "#8b5e3c", "#5e3d24");
+    rr(T.x + 7, T.y + 7, T.w - 14, T.h - 14, 8, lin(0, T.y + 7, 0, T.y + T.h - 7, [[0, "#6b4226"], [1, "#4a2c17"]]));
+    ["basil", "mushroom", "potato"].forEach(function (id) {
+      var x = LAY.pos[id][0];
+      ell(x, T.y + 54, 19, 7, "#7b4e2e"); ell(x, T.y + 52, 15, 5, "#8d5c37");
+    });
+    plate(T.x + T.w / 2, T.y + 14, "Herb & mushroom bed", 10);
   }
 
   function paintBakery() {
+    var RG = LAY.rugs.bakery;
     ctx.fillStyle = lin(0, 0, 0, 118, [[0, "#ffdde6"], [1, "#ffc2d1"]]); ctx.fillRect(0, 0, W, 118);
     ctx.fillStyle = "rgba(255,255,255,.55)";
-    for (var ry = 0; ry < 12; ry++) for (var rx = 0; rx < 16; rx++) {
+    for (var ry = 0; ry < 12; ry++) for (var rx = 0; rx < W / 24 + 1; rx++) {
       ctx.beginPath(); ctx.arc(rx * 24 + (ry % 2 ? 12 : 0), ry * 11 + 6, 2.6, 0, Math.PI * 2); ctx.fill();
     }
     wallShadow();
-    rug(170, 300, 92, 36, "#ffb3c6", "#fff0f4");
+    rug(RG[0], RG[1], RG[2], RG[3], "#ffb3c6", "#fff0f4");
     /* baking shelf */
-    wood(8, 8, 344, 104, 12, "#d9a066", "#b57d45", "#7a4c27");
-    rr(15, 15, 330, 90, 8, lin(0, 15, 0, 105, [[0, "#fff6e8"], [1, "#ffe3c2"]]));
-    rr(12, 80, 336, 9, 3, lin(0, 80, 0, 89, [[0, "#eab67a"], [1, "#b57d45"]]), "#7a4c27", 1.5);
-    plate(180, 24, "Baking shelf", 12);
+    wood(8, 8, W - 16, 104, 12, "#d9a066", "#b57d45", "#7a4c27");
+    rr(15, 15, W - 30, 90, 8, lin(0, 15, 0, 105, [[0, "#fff6e8"], [1, "#ffe3c2"]]));
+    rr(12, 80, W - 24, 9, 3, lin(0, 80, 0, 89, [[0, "#eab67a"], [1, "#b57d45"]]), "#7a4c27", 1.5);
+    plate(W / 2, 24, "Baking shelf", 12);
     /* striped awning scallops */
-    for (var i = 0; i < 12; i++) {
+    for (var i = 0; i < W / 30; i++) {
       var x = i * 30;
       ctx.beginPath(); ctx.moveTo(x, 102); ctx.lineTo(x + 30, 102); ctx.lineTo(x + 30, 112); ctx.arc(x + 15, 112, 15, 0, Math.PI); ctx.lineTo(x, 112); ctx.closePath();
       ctx.fillStyle = i % 2 ? "#fffaf5" : "#f48fb1"; ctx.fill();
@@ -516,7 +598,7 @@
     else if (id === "garden") paintGarden();
     else paintBakery();
     (DOORS[id] || []).forEach(paintDoor);
-    var g = ctx.createRadialGradient(180, 300, 170, 180, 300, 420);
+    var g = ctx.createRadialGradient(W / 2, H * 0.536, H * 0.30, W / 2, H * 0.536, H * 0.75);
     g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(1, "rgba(30,20,10,.22)");
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
   }
@@ -524,10 +606,10 @@
   function bgFor(id) {
     if (roomCache[id]) return roomCache[id];
     var c = document.createElement("canvas");
-    c.width = W * DPR; c.height = H * DPR;
+    c.width = Math.round(W * RES); c.height = Math.round(H * RES);
     var saved = ctx;
     ctx = c.getContext("2d");
-    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    ctx.setTransform(RES, 0, 0, RES, 0, 0);
     try { paintRoom(id); } catch (err) { /* draw nothing rather than stop the game */ }
     ctx = saved;
     roomCache[id] = c;
@@ -658,8 +740,8 @@
   }
   function drawAmbient() {
     if (state.room !== "garden") return;
-    [[0.7, 0, 175], [1.1, 2, 215]].forEach(function (b, i) {
-      var bx = 180 + Math.sin(state.t * b[0] + b[1]) * 120;
+    [[0.7, 0, LAY.bf[1]], [1.1, 2, LAY.bf[2]]].forEach(function (b, i) {
+      var bx = W / 2 + Math.sin(state.t * b[0] + b[1]) * LAY.bf[0];
       var by = b[2] + Math.sin(state.t * b[0] * 2.3 + b[1]) * 24;
       ctx.save(); ctx.translate(bx, by); ctx.scale(0.4 + Math.abs(Math.sin(state.t * 14 + i)) * 0.6, 1);
       text("\uD83E\uDD8B", 0, 0, 18); ctx.restore();
@@ -754,8 +836,8 @@
     var from = state.room, back = null;
     (DOORS[door.to] || []).forEach(function (d) { if (d.to === from) back = d; });
     state.room = door.to;
-    state.x = back ? back.stand.x : 180;
-    state.y = back ? back.stand.y : 380;
+    state.x = back ? back.stand.x : LAY.startX;
+    state.y = back ? back.stand.y : LAY.startY;
     state.target = null; state.fade = 1;
     renderCard();
     say("Welcome to the " + ROOMS[door.to].name + "!");
@@ -797,11 +879,55 @@
       state.target = { x: hitDoor.stand.x, y: hitDoor.stand.y };
     } else {
       state.goal = null;
-      state.target = { x: clamp(px, 24, W - 24), y: clamp(py, 128, 545) };
+      state.target = { x: clamp(px, 24, W - 24), y: clamp(py, LAY.minY, LAY.maxY) };
     }
   });
-  prevBtn.addEventListener("click", function () { if (state.started && state.mode === "play") gotoRecipe(-1, false); });
-  nextBtn.addEventListener("click", function () { if (state.started && state.mode === "play") gotoRecipe(1, false); });
+  prevBtn.addEventListener("click", function () { prevBtn.blur(); if (state.started && state.mode === "play") gotoRecipe(-1, false); });
+  nextBtn.addEventListener("click", function () { nextBtn.blur(); if (state.started && state.mode === "play") gotoRecipe(1, false); });
+
+  /* ---------- keyboard: arrow keys or WASD to walk, Space or Enter to use what you're next to ---------- */
+  var keys = {}, usedKeys = false;
+  var KEYMAP = { ArrowLeft: "l", ArrowRight: "r", ArrowUp: "u", ArrowDown: "d", a: "l", A: "l", d: "r", D: "r", w: "u", W: "u", s: "d", S: "d" };
+  function canAct() { return state.started && state.mode === "play" && state.eatT <= 0; }
+  /* the closest thing the character is close enough to use right now */
+  function nearest() {
+    if (!canAct()) return null;
+    var best = null, bd = 46;
+    function consider(d, thing) { if (d < bd) { bd = d; best = thing; } }
+    Object.keys(ITEMS).forEach(function (id) {
+      var it = ITEMS[id];
+      if (it.room !== state.room) return;
+      var sy = it.y < 150 ? 128 : 312;
+      consider(Math.hypot(state.x - it.x, state.y - sy), { type: "item", id: id, x: it.x, y: it.y - 26 });
+    });
+    Object.keys(STATIONS).forEach(function (id) {
+      var st = STATIONS[id];
+      if (st.room !== state.room) return;
+      consider(Math.hypot(state.x - st.stand.x, state.y - st.stand.y), { type: "station", id: id, x: st.cx, y: st.box.y - 30 });
+    });
+    (DOORS[state.room] || []).forEach(function (d) {
+      consider(Math.hypot(state.x - d.stand.x, state.y - d.stand.y), { type: "door", door: d, x: d.box.x + d.box.w / 2, y: d.box.y - 16 });
+    });
+    return best;
+  }
+  function interact() {
+    var n = nearest();
+    if (!n) { say("Walk up to an ingredient, a station or a door, then press Space."); return; }
+    state.target = null;
+    state.goal = n.type === "item" ? { type: "item", id: n.id } : n.type === "station" ? { type: "station", id: n.id } : { type: "door", door: n.door };
+    arrive();
+  }
+  window.addEventListener("keydown", function (e) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (KEYMAP[e.key]) { keys[KEYMAP[e.key]] = true; usedKeys = true; e.preventDefault(); return; }
+    if (e.key === " " || e.key === "Enter") {
+      e.preventDefault(); usedKeys = true;
+      if (!e.repeat) interact();
+    }
+  });
+  window.addEventListener("keyup", function (e) { if (KEYMAP[e.key]) keys[KEYMAP[e.key]] = false; });
+  window.addEventListener("blur", function () { keys = {}; });
+  canvas.addEventListener("pointerdown", function () { window.focus(); });
 
   /* ---------- loop ---------- */
   var last = 0;
@@ -810,9 +936,16 @@
     last = now;
     state.t += dt;
     var moving = false;
-    if (state.started && state.target && state.mode === "play" && state.eatT <= 0) {
+    var kx = (keys.r ? 1 : 0) - (keys.l ? 1 : 0), ky = (keys.d ? 1 : 0) - (keys.u ? 1 : 0);
+    if ((kx || ky) && canAct()) {
+      var km = Math.sqrt(kx * kx + ky * ky);
+      state.target = null; state.goal = null;
+      state.x = clamp(state.x + kx / km * LAY.speed * dt, 24, W - 24);
+      state.y = clamp(state.y + ky / km * LAY.speed * dt, LAY.minY, LAY.maxY);
+      moving = true;
+    } else if (state.started && state.target && state.mode === "play" && state.eatT <= 0) {
       var dx = state.target.x - state.x, dy = state.target.y - state.y;
-      var d = Math.sqrt(dx * dx + dy * dy), step = 120 * dt;
+      var d = Math.sqrt(dx * dx + dy * dy), step = LAY.speed * dt;
       if (d <= step) {
         state.x = state.target.x; state.y = state.target.y; state.target = null; arrive();
       } else {
@@ -840,6 +973,14 @@
 
     ctx.drawImage(bgFor(state.room), 0, 0, W, H);
     drawItems(); drawStations(); drawAmbient();
+    if (usedKeys) {
+      var nb = nearest();
+      if (nb) {
+        var ay = nb.y + Math.sin(state.t * 7) * 3;
+        ctx.beginPath(); ctx.moveTo(nb.x - 8, ay - 8); ctx.lineTo(nb.x + 8, ay - 8); ctx.lineTo(nb.x, ay + 4); ctx.closePath();
+        ctx.fillStyle = "#fff"; ctx.fill(); ctx.lineWidth = 2; ctx.lineJoin = "round"; ctx.strokeStyle = "#e4472b"; ctx.stroke();
+      }
+    }
     if (state.started) {
       var swing = Math.sin(state.t * 12) * 0.6 * state.moving;
       var hop = Math.abs(Math.sin(state.t * 12)) * 2.5 * state.moving;
@@ -858,12 +999,66 @@
     requestAnimationFrame(frame);
   }
 
+  /* ---------- fit the kitchen to the screen ---------- */
+  var stageEl = document.getElementById("stage");
+  function setLayout(name) {
+    var L = LAYOUTS[name];
+    var fx = state.x / W, fy = (state.y - 118) / (H - 118);
+    LAY = L; layoutName = name; W = L.W; H = L.H;
+    DOORS = {};
+    Object.keys(L.doors).forEach(function (room) {
+      DOORS[room] = L.doors[room].map(function (d) {
+        return { to: d[0], e: DOOR_META[d[0]].e, label: DOOR_META[d[0]].label, box: d[1], stand: d[2] };
+      });
+    });
+    Object.keys(ITEMS).forEach(function (id) { ITEMS[id].x = L.pos[id][0]; ITEMS[id].y = L.pos[id][1]; });
+    Object.keys(STATIONS).forEach(function (id) {
+      var s = STATIONS[id];
+      s.id = id;
+      s.box = { x: L.stationX[id], y: L.stationY, w: 100, h: 84 };
+      s.cx = s.box.x + s.box.w / 2;
+      s.stand = { x: s.cx, y: L.stationY + L.standDy };
+    });
+    roomCache = {};
+    state.x = clamp(fx * W, 24, W - 24);
+    state.y = clamp(118 + fy * (H - 118), L.minY, L.maxY);
+    state.target = null; state.goal = null;
+  }
+  function fit() {
+    var wide = window.innerWidth >= 640 && window.innerWidth / window.innerHeight > 1.1;
+    var name = wide ? "wide" : "tall";
+    document.body.className = name;
+    if (name !== layoutName) setLayout(name);
+    var sw = stageEl.clientWidth - 8, sh = stageEl.clientHeight - 8;
+    if (sw < 40 || sh < 40) return;
+    var k = Math.min(sw / W, sh / H);
+    canvas.style.width = Math.floor(W * k) + "px";
+    canvas.style.height = Math.floor(H * k) + "px";
+    var res = Math.round(Math.min(3, Math.max(1, (window.devicePixelRatio || 1) * k)) * 4) / 4;
+    if (res !== RES || canvas.width !== Math.round(W * res)) {
+      RES = res;
+      canvas.width = Math.round(W * RES);
+      canvas.height = Math.round(H * RES);
+      ctx.setTransform(RES, 0, 0, RES, 0, 0);
+      roomCache = {};
+    }
+  }
+  var fitTimer = 0;
+  function fitSoon() { clearTimeout(fitTimer); fitTimer = setTimeout(fit, 60); }
+  window.addEventListener("resize", fitSoon);
+  window.addEventListener("orientationchange", fitSoon);
+  if (typeof ResizeObserver === "function") new ResizeObserver(fitSoon).observe(stageEl);
+  setLayout("tall");
+  fit();
+
   function start() {
     if (state.started) return;
     state.started = true;
     renderShelf();
     renderCard();
-    say("Tap an ingredient to walk over and pick it up. Use the doors to visit other rooms.");
+    window.focus();
+    say(layoutName === "wide" ? "Tap an ingredient, or use the arrow keys to walk and Space to pick things up. Use the doors to visit other rooms."
+      : "Tap an ingredient to walk over and pick it up. Use the doors to visit other rooms.");
   }
   setTimeout(start, 1000);
   requestAnimationFrame(frame);
