@@ -882,8 +882,52 @@
       state.target = { x: clamp(px, 24, W - 24), y: clamp(py, LAY.minY, LAY.maxY) };
     }
   });
-  prevBtn.addEventListener("click", function () { if (state.started && state.mode === "play") gotoRecipe(-1, false); });
-  nextBtn.addEventListener("click", function () { if (state.started && state.mode === "play") gotoRecipe(1, false); });
+  prevBtn.addEventListener("click", function () { prevBtn.blur(); if (state.started && state.mode === "play") gotoRecipe(-1, false); });
+  nextBtn.addEventListener("click", function () { nextBtn.blur(); if (state.started && state.mode === "play") gotoRecipe(1, false); });
+
+  /* ---------- keyboard: arrow keys or WASD to walk, Space or Enter to use what you're next to ---------- */
+  var keys = {}, usedKeys = false;
+  var KEYMAP = { ArrowLeft: "l", ArrowRight: "r", ArrowUp: "u", ArrowDown: "d", a: "l", A: "l", d: "r", D: "r", w: "u", W: "u", s: "d", S: "d" };
+  function canAct() { return state.started && state.mode === "play" && state.eatT <= 0; }
+  /* the closest thing the character is close enough to use right now */
+  function nearest() {
+    if (!canAct()) return null;
+    var best = null, bd = 46;
+    function consider(d, thing) { if (d < bd) { bd = d; best = thing; } }
+    Object.keys(ITEMS).forEach(function (id) {
+      var it = ITEMS[id];
+      if (it.room !== state.room) return;
+      var sy = it.y < 150 ? 128 : 312;
+      consider(Math.hypot(state.x - it.x, state.y - sy), { type: "item", id: id, x: it.x, y: it.y - 26 });
+    });
+    Object.keys(STATIONS).forEach(function (id) {
+      var st = STATIONS[id];
+      if (st.room !== state.room) return;
+      consider(Math.hypot(state.x - st.stand.x, state.y - st.stand.y), { type: "station", id: id, x: st.cx, y: st.box.y - 30 });
+    });
+    (DOORS[state.room] || []).forEach(function (d) {
+      consider(Math.hypot(state.x - d.stand.x, state.y - d.stand.y), { type: "door", door: d, x: d.box.x + d.box.w / 2, y: d.box.y - 16 });
+    });
+    return best;
+  }
+  function interact() {
+    var n = nearest();
+    if (!n) { say("Walk up to an ingredient, a station or a door, then press Space."); return; }
+    state.target = null;
+    state.goal = n.type === "item" ? { type: "item", id: n.id } : n.type === "station" ? { type: "station", id: n.id } : { type: "door", door: n.door };
+    arrive();
+  }
+  window.addEventListener("keydown", function (e) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (KEYMAP[e.key]) { keys[KEYMAP[e.key]] = true; usedKeys = true; e.preventDefault(); return; }
+    if (e.key === " " || e.key === "Enter") {
+      e.preventDefault(); usedKeys = true;
+      if (!e.repeat) interact();
+    }
+  });
+  window.addEventListener("keyup", function (e) { if (KEYMAP[e.key]) keys[KEYMAP[e.key]] = false; });
+  window.addEventListener("blur", function () { keys = {}; });
+  canvas.addEventListener("pointerdown", function () { window.focus(); });
 
   /* ---------- loop ---------- */
   var last = 0;
@@ -892,7 +936,14 @@
     last = now;
     state.t += dt;
     var moving = false;
-    if (state.started && state.target && state.mode === "play" && state.eatT <= 0) {
+    var kx = (keys.r ? 1 : 0) - (keys.l ? 1 : 0), ky = (keys.d ? 1 : 0) - (keys.u ? 1 : 0);
+    if ((kx || ky) && canAct()) {
+      var km = Math.sqrt(kx * kx + ky * ky);
+      state.target = null; state.goal = null;
+      state.x = clamp(state.x + kx / km * LAY.speed * dt, 24, W - 24);
+      state.y = clamp(state.y + ky / km * LAY.speed * dt, LAY.minY, LAY.maxY);
+      moving = true;
+    } else if (state.started && state.target && state.mode === "play" && state.eatT <= 0) {
       var dx = state.target.x - state.x, dy = state.target.y - state.y;
       var d = Math.sqrt(dx * dx + dy * dy), step = LAY.speed * dt;
       if (d <= step) {
@@ -922,6 +973,14 @@
 
     ctx.drawImage(bgFor(state.room), 0, 0, W, H);
     drawItems(); drawStations(); drawAmbient();
+    if (usedKeys) {
+      var nb = nearest();
+      if (nb) {
+        var ay = nb.y + Math.sin(state.t * 7) * 3;
+        ctx.beginPath(); ctx.moveTo(nb.x - 8, ay - 8); ctx.lineTo(nb.x + 8, ay - 8); ctx.lineTo(nb.x, ay + 4); ctx.closePath();
+        ctx.fillStyle = "#fff"; ctx.fill(); ctx.lineWidth = 2; ctx.lineJoin = "round"; ctx.strokeStyle = "#e4472b"; ctx.stroke();
+      }
+    }
     if (state.started) {
       var swing = Math.sin(state.t * 12) * 0.6 * state.moving;
       var hop = Math.abs(Math.sin(state.t * 12)) * 2.5 * state.moving;
@@ -997,7 +1056,9 @@
     state.started = true;
     renderShelf();
     renderCard();
-    say("Tap an ingredient to walk over and pick it up. Use the doors to visit other rooms.");
+    window.focus();
+    say(layoutName === "wide" ? "Tap an ingredient, or use the arrow keys to walk and Space to pick things up. Use the doors to visit other rooms."
+      : "Tap an ingredient to walk over and pick it up. Use the doors to visit other rooms.");
   }
   setTimeout(start, 1000);
   requestAnimationFrame(frame);
