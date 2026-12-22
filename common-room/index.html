@@ -57,18 +57,20 @@ header p{margin:0;color:var(--grey);max-width:560px}
 .tile small{display:block;font-weight:500;color:var(--deep);font-size:10.5px;min-height:13px}
 .panel .none{color:var(--grey);font-size:14px;padding:12px 4px}
 .house{position:relative}
-.room{position:relative;height:min(560px,70vh);border-radius:22px;overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch;background:#EAF4FC;border:1px solid var(--rule);user-select:none;-webkit-user-select:none;touch-action:manipulation}
-.building{position:relative;width:100%;overflow:hidden}
-.floor{position:absolute;left:0;right:0;height:210px;background:var(--wall,var(--pale))}
-.floor .ground{position:absolute;left:0;right:0;bottom:0;height:56px;background:var(--ground,var(--mid));border-bottom:8px solid #7FA8C9}
-.floor .sign{position:absolute;left:50%;top:10px;transform:translateX(-50%);white-space:nowrap;font:400 16px "DM Serif Display",Georgia,serif;background:rgba(255,255,255,.85);border-radius:999px;padding:2px 14px}
-.floor .deco{position:absolute;bottom:44px;font-size:30px;line-height:1;transform:translateX(-50%)}
-.floor .deco.hang{bottom:auto;top:52px}
-.floor.roof{--wall:linear-gradient(#A9D6F5,#E4F3FD);--ground:#B9DDB4}
-.stairs{position:absolute;pointer-events:none;z-index:2}
-.shaft{position:absolute;top:0;bottom:0;right:8px;width:72px;background:rgba(31,111,168,.10);border-left:2px solid #A9C8E2;border-right:2px solid #A9C8E2;z-index:3;pointer-events:none}
-.car{position:absolute;right:10px;width:68px;height:118px;border:3px solid var(--deep);border-radius:12px 12px 4px 4px;background:#FFF7E0;z-index:4;pointer-events:none}
-.car::before{content:"";position:absolute;left:50%;bottom:100%;width:2px;height:2000px;background:#7FA8C9}
+.room{position:relative;height:min(560px,70vh);border-radius:22px;overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch;background:#1B2450;border:1px solid var(--rule);user-select:none;-webkit-user-select:none;touch-action:manipulation}
+.building{position:relative;width:100%;overflow:hidden;border-left:10px solid #8B5A6B;border-right:10px solid #8B5A6B;border-top:14px solid #6E4658}
+.floor{position:absolute;left:0;right:0;height:210px;background:repeating-linear-gradient(90deg,rgba(255,255,255,.28) 0 14px,transparent 14px 28px),linear-gradient(rgba(255,214,140,.16),transparent 60%),var(--wall,var(--pale))}
+.floor .ground{position:absolute;left:0;right:0;bottom:0;height:56px;background:repeating-linear-gradient(90deg,transparent 0 46px,rgba(90,50,30,.16) 46px 48px),var(--ground,var(--mid));border-top:5px solid rgba(90,50,30,.22);border-bottom:9px solid #6E4658}
+.floor .sign{position:absolute;z-index:3;left:54%;top:9px;transform:translateX(-50%);white-space:nowrap;font:400 15px "DM Serif Display",Georgia,serif;color:#FFF4DC;background:#6E4658;border:2px solid #E7B96B;border-radius:8px;padding:1px 14px}
+.floor svg{position:absolute;transform:translateX(-50%);overflow:visible}
+.floor .win{top:44px}
+.floor .piece{bottom:48px}
+.floor.roof{background:radial-gradient(circle at 18% 24%,#fff 0 1px,transparent 2px),radial-gradient(circle at 62% 14%,#fff 0 1.5px,transparent 2.5px),radial-gradient(circle at 84% 40%,#fff 0 1px,transparent 2px),radial-gradient(circle at 42% 38%,#fff 0 1px,transparent 2px),linear-gradient(#1B2450,#5B5C9A 70%,#C98CA0)}
+.floor.roof .ground{--ground:#9C7A8C}
+.stairs{position:absolute;pointer-events:none;z-index:2;overflow:visible}
+.shaft{position:absolute;top:0;bottom:0;right:6px;width:76px;background:linear-gradient(90deg,#4C3550,#6A4C6C 50%,#4C3550);border-left:3px solid #E7B96B;border-right:3px solid #E7B96B;z-index:3;pointer-events:none}
+.car{position:absolute;right:10px;width:68px;height:118px;border:3px solid #E7B96B;border-radius:34px 34px 4px 4px;background:radial-gradient(circle at 50% 12%,#FFF6C9,#FFE3A3 45%,#F2C27B);box-shadow:0 0 18px 4px rgba(255,210,130,.5);z-index:4;pointer-events:none}
+.car::before{content:"";position:absolute;left:50%;bottom:100%;width:2px;height:2000px;background:#E7B96B}
 .floorbtns{position:absolute;left:8px;top:8px;display:flex;flex-direction:column;gap:6px;z-index:5}
 .floorbtns button{width:34px;height:34px;border-radius:50%;border:1.5px solid var(--deep);background:rgba(255,255,255,.92);color:var(--deep);font:600 13px "DM Sans",sans-serif;cursor:pointer;padding:0}
 .floorbtns button.on{background:var(--deep);color:#fff}
@@ -248,14 +250,42 @@ const rand = (a,b) => a + Math.random()*(b-a);
 let floors = 0;
 let following = null;                  // the character the view scrolls along with
 
+// Flat furniture, drawn to match the characters. Each is [width, height, shapes].
+const R = (x,y,w,h,c,r=3) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${c}"/>`;
+const C = (x,y,r,c) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/>`;
+const P = (d,c) => `<path d="${d}" fill="${c}"/>`;
+const couch = (a,b) => [120,58, R(8,0,104,38,a,14)+R(0,20,24,32,b,10)+R(96,20,24,32,b,10)+R(18,30,84,20,b,7)+R(22,26,36,14,a,6)+R(62,26,36,14,a,6)+R(10,50,7,8,"#6E4658")+R(103,50,7,8,"#6E4658")+R(30,12,20,18,"#F6C343",6)];
+const plant = [40,66, P("M20 40C2 34 0 16 6 8c10 4 16 14 14 32z","#5E9E6E")+P("M20 40c18-6 20-24 14-32-10 4-16 14-14 32z","#74B583")+P("M20 42C12 26 14 8 20 0c6 8 8 26 0 42z","#8AC795")+P("M8 40h24l-4 26H12z","#D9785A")+R(6,38,28,7,"#C4643F")];
+const books = (y) => ["#F25C7A","#1F6FA8","#F6C343","#7D5BA6","#7FCBC0","#F88C00","#5E9E6E","#D9785A"].map((c,i) => R(8+i*10,y+(i*7)%9,8,26-(i*7)%9,c,1)).join("");
+const shelf = [94,112, R(0,0,94,112,"#9A6444",5)+R(5,5,84,102,"#6B4230")+books(9)+R(5,35,84,4,"#B87D55",0)+books(43)+R(5,69,84,4,"#B87D55",0)+books(77)+R(5,103,84,4,"#B87D55",0)];
+const lamp = [34,92, `<circle cx="17" cy="20" r="30" fill="#FFE39A" opacity=".35"/>`+R(15,24,4,66,"#6E4658")+R(5,88,24,5,"#6E4658")+P("M9 6h16l8 22H1z","#F6C343")];
+const fireplace = [96,92, R(4,10,88,82,"#B56A5A",4)+R(0,4,96,11,"#F3E3D3")+P("M22 92V54q0-18 26-18t26 18v38z","#3A2430")+P("M48 50c14 16 17 26 9 36H39c-9-11-3-24 3-26 0 8 4 9 6 9-4-8-2-13 0-19z","#F88C00")+P("M48 68c7 8 8 13 3 18h-7c-4-6 0-12 4-18z","#FFD966")+R(28,84,40,6,"#7A4A30")];
+const armchair = [62,58, R(9,0,44,40,"#7D5BA6",16)+R(0,22,17,30,"#9A7BC0",8)+R(45,22,17,30,"#9A7BC0",8)+R(12,32,38,18,"#9A7BC0",6)+R(6,50,6,8,"#6E4658")+R(50,50,6,8,"#6E4658")];
+const desk = [100,72, R(30,8,40,28,"#3B4A63",4)+R(34,12,32,20,"#9FE3D8",2)+R(24,36,52,5,"#8894AA")+R(0,40,100,9,"#C08A5E")+R(8,49,7,23,"#9A6444")+R(85,49,7,23,"#9A6444")+R(78,26,12,14,"#F25C7A")];
+const easel = [56,94, `<path d="M28 4L6 94M28 4l22 90M28 20v70" stroke="#9A6444" stroke-width="4" stroke-linecap="round"/>`+R(4,12,48,40,"#fff",3)+C(20,28,8,"#F6C343")+P("M6 50l16-16 12 11 7-6 9 11z","#7FCBC0")];
+const piano = [108,84, R(0,0,108,56,"#3A2A3E",6)+R(8,8,92,20,"#4F3A55")+R(-4,46,116,14,"#3A2A3E",4)+R(4,49,100,9,"#fff",1)+Array.from({length:11},(_,i)=>R(11+i*9,49,4,5,"#222",0)).join("")+R(8,60,8,24,"#3A2A3E")+R(92,60,8,24,"#3A2A3E")];
+const speaker = [38,64, R(0,0,38,64,"#4F3A55",6)+C(19,19,9,"#2A1E2E")+C(19,44,14,"#2A1E2E")+C(19,44,5,"#E7B96B")];
+const planter = [72,54, [[10,"#F25C7A"],[24,"#F6C343"],[38,"#fff"],[52,"#F88C00"],[63,"#F25C7A"]].map(([x,c],i)=>R(x-1,12+i%2*7,3,24,"#4F8A5B")+C(x,12+i%2*7,7,c)+C(x,12+i%2*7,2.5,"#6E4658")).join("")+R(0,30,72,24,"#D9785A",4)+R(0,30,72,6,"#C4643F")];
+const tree = [70,110, R(31,58,9,36,"#7A4A30")+C(35,34,30,"#4F8A5B")+C(19,48,19,"#5E9E6E")+C(51,48,19,"#5E9E6E")+C(32,24,16,"#74B583")+R(19,90,32,20,"#D9785A",4)];
+const bench = [90,46, R(4,0,82,8,"#C08A5E")+R(4,12,82,8,"#C08A5E")+R(0,24,90,9,"#9A6444")+R(8,33,7,13,"#6E4658")+R(75,33,7,13,"#6E4658")];
+const win = () => [56,66, P("M0 66V28Q0 0 28 0t28 28v38z","#FFF4DC")+P("M5 61V29Q5 6 28 6t23 23v32z","#26346B")+C(17,26,1.5,"#fff")+C(38,20,1,"#fff")+C(30,46,1.2,"#fff")+C(41,36,6,"#FFE9A8")+R(26,6,4,55,"#FFF4DC",0)+R(5,36,46,4,"#FFF4DC",0)+R(-4,62,64,7,"#E7B96B")];
+const garland = [320,26, `<path d="M0 2Q80 30 160 4T320 2" fill="none" stroke="#2A1E2E" stroke-width="2"/>`+[[26,11],[58,17],[94,17],[128,11],[192,11],[226,17],[262,17],[294,11]].map(([x,y],i)=>`<circle cx="${x}" cy="${y+4}" r="10" fill="#FFE39A" opacity=".3"/>`+C(x,y+4,4,["#FFE39A","#F25C7A","#7FCBC0"][i%3])).join("")];
+
+// Each piece is [drawing, position across the floor from 0 to 1].
 const THEMES = [
-  {name:"Lobby",          wall:"#F2F8FD", ground:"#C8DEF0", deco:[["🪴",.36],["🛋️",.6]]},
-  {name:"Library",        wall:"#FBF1E2", ground:"#E5CBA8", deco:[["📚",.34],["📖",.52],["🕯️",.68]]},
-  {name:"Cozy Lounge",    wall:"#FCEBEF", ground:"#EBC4CE", deco:[["🧶",.34],["☕",.55],["🖼️",.66,true]]},
-  {name:"Maker Studio",   wall:"#EEF6EA", ground:"#C9E0BF", deco:[["🎨",.34],["💻",.55],["💡",.66,true]]},
-  {name:"Music Room",     wall:"#F1ECFA", ground:"#D3C6EE", deco:[["🎹",.36],["🎸",.62],["🎵",.5,true]]}
+  {name:"Lobby",        wall:"#CFE6F2", ground:"#D9B08C", items:[[couch("#1F6FA8","#3C8AC0"),.5],[plant,.73],[lamp,.29]]},
+  {name:"Library",      wall:"#F3DFC0", ground:"#B98460", items:[[shelf,.46],[armchair,.68],[lamp,.27]]},
+  {name:"Cozy Lounge",  wall:"#F4CBD3", ground:"#C99579", items:[[fireplace,.44],[couch("#D9587A","#EC7C99"),.7]]},
+  {name:"Maker Studio", wall:"#D5EACB", ground:"#C9A06F", items:[[desk,.46],[easel,.68],[plant,.27]]},
+  {name:"Music Room",   wall:"#DCD0F2", ground:"#A97E6C", items:[[piano,.46],[speaker,.68],[lamp,.27]]}
 ];
-const ROOF = {name:"Rooftop Garden", deco:[["🌷",.34],["🌳",.55],["🌻",.66],["☁️",.3,true]], roof:true};
+const ROOF = {name:"Rooftop Garden", roof:true, items:[[tree,.66],[bench,.45],[planter,.26]]};
+function art([w,h,shapes], x, cls){
+  const ns = "http://www.w3.org/2000/svg", s = document.createElementNS(ns,"svg");
+  s.setAttribute("width",w); s.setAttribute("height",h); s.setAttribute("class",cls);
+  s.style.left = (x*100)+"%"; s.innerHTML = shapes;
+  return s;
+}
 
 const floorTop = f => (floors-1-f)*FH;                              // floor 0 is at the bottom
 const standY = (f,d) => floorTop(f) + FH - 96 - 8 - (1-d)*26;       // d: 0 = back of the floor, 1 = front
@@ -268,17 +298,21 @@ const stairEnds = () => { const lo = 16, hi = Math.min(width()*0.42, 170); retur
 const stairX = f => { const [a,b] = stairEnds(); return f % 2 ? {bottom:b, top:a} : {bottom:a, top:b}; };
 
 function drawStairs(f){
-  const {bottom, top} = stairX(f), N = 12;
+  const {bottom, top} = stairX(f), N = 14;
   const left = Math.min(bottom,top)+32, w = Math.abs(top-bottom), up = top > bottom;
   const ns = "http://www.w3.org/2000/svg", s = document.createElementNS(ns,"svg");
-  s.setAttribute("class","stairs"); s.setAttribute("width",w+12); s.setAttribute("height",FH+4);
-  s.style.left = (left-6)+"px"; s.style.top = (floorTop(f+1)+FH-16)+"px";
+  s.setAttribute("class","stairs"); s.setAttribute("width",w); s.setAttribute("height",FH);
+  s.style.left = left+"px"; s.style.top = (floorTop(f+1)+182)+"px";
+  const X = t => up ? t*w : (1-t)*w, Y = t => (1-t)*FH;
+  let body = `M${X(0)} ${Y(0)}`, treads = "", posts = "";
   for(let i = 0; i < N; i++){
-    const t = (i+.5)/N, r = document.createElementNS(ns,"rect");
-    r.setAttribute("x", 6 + (up ? t : 1-t)*w - w/N/2 - 2); r.setAttribute("y", (1-(i+1)/N)*FH);
-    r.setAttribute("width", w/N+4); r.setAttribute("height", 5); r.setAttribute("rx", 2); r.setAttribute("fill", "#8FB4D3");
-    s.appendChild(r);
+    const a = i/N, b = (i+1)/N;
+    body += `L${X(a)} ${Y(b)}L${X(b)} ${Y(b)}`;
+    treads += `M${X(a)} ${Y(b)}L${X(b)} ${Y(b)}`;
+    if(i % 3 === 1) posts += `M${X(b)} ${Y(b)}v-30`;
   }
+  body += `L${X(1)} ${Y(1)+22}L${X(0)+(up?22:-22)*w/FH*1.5} ${Y(0)}Z`;
+  s.innerHTML = `<path d="${body}" fill="#B87D55" opacity=".95"/><path d="${treads}" stroke="#F0C99A" stroke-width="5" stroke-linecap="round"/><path d="${posts}" stroke="#6E4658" stroke-width="3"/><path d="M${X(1.5/14)} ${Y(1.5/14)-34}L${X(1)} ${Y(1)-30}" stroke="#6E4658" stroke-width="5" stroke-linecap="round"/>`;
   return s;
 }
 
@@ -286,7 +320,7 @@ function buildHouse(force){
   const want = Math.max(MIN_FLOORS, Math.ceil(chars.length/PER_FLOOR));
   if(want === floors && !force) return;
   floors = want;
-  building.style.height = (floors*FH)+"px";
+  building.style.height = (floors*FH + 14)+"px";
   building.querySelectorAll(".floor,.stairs").forEach(x => x.remove());
   const btns = document.getElementById("floorBtns"); btns.textContent = "";
   for(let f = floors-1; f >= 0; f--){
@@ -297,8 +331,10 @@ function buildHouse(force){
     if(!th.roof){ el.style.setProperty("--wall", th.wall); el.style.setProperty("--ground", th.ground); }
     const g = document.createElement("div"); g.className = "ground";
     const sign = document.createElement("div"); sign.className = "sign"; sign.textContent = th.name;
+    if(th.roof) el.append(art(garland,.5,"win"));
+    else [.34,.66].forEach(x => el.append(art(win(),x,"win")));
     el.append(g, sign);
-    th.deco.forEach(([icon,x,hang]) => { const d = document.createElement("span"); d.className = hang ? "deco hang" : "deco"; d.textContent = icon; d.style.left = (x*100)+"%"; el.appendChild(d); });
+    th.items.forEach(([drawing,x]) => el.appendChild(art(drawing,x,"piece")));
     building.appendChild(el);
     if(f < floors-1) building.appendChild(drawStairs(f));
     const b = document.createElement("button"); b.type = "button"; b.dataset.floor = f;
@@ -403,9 +439,9 @@ function select(c){
 building.addEventListener("click", e => {
   if(!selected) return;
   const r = building.getBoundingClientRect();
-  const py = e.clientY - r.top;
+  const py = e.clientY - r.top - building.clientTop;
   const floor = Math.min(floors-1, Math.max(0, floors-1 - Math.floor(py/FH)));
-  const x = Math.min(walkMax(), Math.max(walkMin(), e.clientX - r.left - 32));
+  const x = Math.min(walkMax(), Math.max(walkMin(), e.clientX - r.left - building.clientLeft - 32));
   const d = Math.min(1, Math.max(0, (py - floorTop(floor) - (FH-40))/26));
   const c = selected;
   following = c; c.wait = 0;
